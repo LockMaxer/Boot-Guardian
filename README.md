@@ -1,293 +1,173 @@
 # BootGuardian
 
-Cross-platform boot and startup diagnostics with AI-assisted, approval-gated repair plans, removable-device identification, and portable deployment. Runs on **Linux**, **macOS**, and **Windows**.
+BootGuardian is a desktop application for investigating boot and startup problems. It combines system diagnostics, read-only removable-drive discovery, AI-assisted repair plans, and explicit user approval for every repair command.
 
----
+**Targets:** Linux, macOS, and Windows  
+**Current version:** 0.1.0 — early development
 
-## What it does
+> **Important:** System diagnostics and drive discovery are read-only. Repair-plan execution is a separate feature and may change system configuration. Review every proposed command before approving it.
 
-1. **Collects read-only diagnostics** — runs a fixed allowlist of safe, read-only OS commands (`journalctl`, `bcdedit /enum`, `diskutil list`, `system_profiler`, `lsblk`, …), redacts personal data, and displays the results.
-2. **Identifies removable storage** — a dedicated **USB & External Drives** section lists pendrives, external HDDs/SSDs, SD cards and card readers with their partitions, filesystems, capacity, mount state and boot characteristics. Identification only: nothing is ever formatted, partitioned, mounted or written.
-3. **Connects to an AI provider you configure yourself** — the app ships a catalogue of *suggestions*, not connections. You paste an API key, BootGuardian validates it against that one provider, lists the models it can actually use, and only then lets you save the connection.
-4. **Returns a structured repair plan** — findings, root causes, and individually reviewable commands with risk levels, rollback notes, and dry-run variants.
-5. **Executes only what you approve** — each command must be explicitly checked. Critical-risk commands need a second, separate confirmation. Every execution is audit-logged.
+## Features
 
-**Nothing runs automatically. No boot-changing command executes without your explicit per-command approval.**
+- **System diagnostics:** collects selected operating-system information and redacts sensitive data before it is sent to an AI provider.
+- **USB and external-drive inventory:** identifies removable devices, partitions, filesystems, capacity, mount state, and boot-related indicators. The inventory collector does not format, partition, mount, unmount, or write to drives.
+- **AI provider configuration:** supports cloud providers, local model servers, and custom OpenAI-compatible endpoints. A provider is not considered connected until its credentials and selected model have been validated.
+- **Repair plans:** presents findings, possible causes, commands, risk levels, and rollback notes for review.
+- **Approval and audit:** commands require explicit approval; critical-risk actions require an additional confirmation. Actions are recorded in the audit log.
+- **Portable mode:** can run from removable media, with optional data storage beside the application.
 
----
+Nothing in the repair workflow is approved automatically.
 
 ## Quick start
 
-```bash
-cd boot-guardian
+Clone the repository, install dependencies, and start the development app:
+
+~~~bash
+git clone https://github.com/LockMaxer/Boot-Guardian.git
+cd Boot-Guardian
 npm ci
-npm run dev          # dev mode with hot reload
-npm test             # 390 tests across 21 files
+npm run dev
+~~~
+
+Useful development commands:
+
+~~~bash
+npm test
 npm run typecheck
-npm run dist:linux   # AppImage + .deb
-npm run dist:win     # NSIS + MSI + portable .exe
-npm run dist:mac     # DMG + zip
-npm run dist:portable  # AppImage + Windows portable + macOS zip
-```
+npm run build
+~~~
 
----
+The current default-branch test suite contains **390 tests across 21 files**. Drive-discovery tests use fixtures; they do not require a physical USB drive and do not modify real storage devices.
 
-## AI providers — suggestions, not connections
+## AI providers
 
-Earlier versions seeded a list of providers that *looked* available without any key. They were suggestions, and presenting them as connections was misleading. BootGuardian now does the opposite:
+The provider catalogue contains configuration suggestions, not pre-authenticated connections.
 
-**Nothing is usable until you configure it and it validates against the live service.**
+| Provider | Connection type | API key |
+|---|---|---|
+| OpenAI | Cloud API | Required |
+| Anthropic | Cloud API | Required |
+| Google Gemini | Cloud API | Required |
+| Mistral | OpenAI-compatible API | Required |
+| Groq | OpenAI-compatible API | Required |
+| DeepSeek | OpenAI-compatible API | Required |
+| xAI | OpenAI-compatible API | Required |
+| Ollama | Local server | Not required by default |
+| LM Studio | Local server | Not required by default |
+| Custom | OpenAI-compatible endpoint | Depends on the endpoint |
 
-### The configuration flow
+### Connection workflow
 
-| Step | What happens |
+1. Select a provider suggestion or configure a custom endpoint.
+2. Enter the provider key when one is required.
+3. BootGuardian may inspect the key format to suggest a provider. This is only a local format hint; it does not authenticate the key.
+4. Select **Validate connection**. The request is sent only to the provider and endpoint selected by the user. Keys are not tested against a series of unrelated services.
+5. After successful validation, choose a model returned by that provider and save the connection.
+
+A connection cannot be saved without a successful validation token. The token is signed for the running process, expires after 10 minutes, and is bound to the provider type, endpoint, model, and key that were validated. Changing those values requires validation again.
+
+A ChatGPT subscription does not include an OpenAI API key. API access and billing are managed separately by each provider.
+
+### Key storage and privacy
+
+- When available, credentials are stored using Electron secure storage backed by the operating system.
+- If secure storage is unavailable, a key is kept in memory for the current session only. It is not persisted to the portable data directory.
+- The renderer receives only whether a provider has a key; saved key material is not returned to it.
+- Diagnostic data is redacted before provider requests.
+- Provider errors surfaced in the interface are scrubbed to avoid exposing key-shaped values.
+- Provider-specific environment variables can be used as fallbacks for supported built-in providers. A custom provider does not automatically inherit another provider's environment key.
+
+## USB and external drives
+
+The drive inventory is intended for identification and inspection. It reports device and partition information such as:
+
+- Device model, vendor, capacity, interface, and removable status.
+- Partition paths, labels, filesystems, sizes, and mount information.
+- EFI, BIOS boot, and other boot-related indicators when detectable.
+- Read-only status where the operating system exposes it.
+
+The collector uses platform-specific system information sources on Linux, Windows, and macOS. It does not attempt to repair a drive or change its partition layout. A device that is not mounted remains unmounted; BootGuardian does not mount it automatically.
+
+## Portable mode
+
+Portable execution and portable data storage are separate settings:
+
+- **Portable execution** means the application itself is running from removable media.
+- **Portable data storage** means settings and logs are stored beside the application.
+
+Portable data storage is opt-in. Enable it by creating an empty file named **BootGuardian.portable** beside the executable, or by launching with **BOOTGUARDIAN_PORTABLE=1**.
+
+When enabled, application data is stored in **BootGuardian-Data/** beside the executable. The Portable view reports the detected mode, data location, writability, and credential-storage policy.
+
+API keys are not written to removable media. If operating-system secure storage is unavailable, credentials remain in memory for that session and must be entered again after restarting the application.
+
+## Security model
+
+BootGuardian applies several separate controls:
+
+| Area | Protection |
 |---|---|
-| 1 | Pick a provider from the catalogue (or paste a key first and let BootGuardian suggest one). |
-| 2 | Paste your API key. BootGuardian inspects the **format** and reports which provider it looks like — **informational only; no request is sent**. |
-| 3 | If the format is ambiguous (a bare `sk-` key matches both OpenAI and DeepSeek) or unrecognised, you choose the provider by hand. |
-| 4 | Press **Validate connection**. The key is sent to **exactly one** endpoint — the provider you chose. It is never fanned out across services to see which one accepts it. |
-| 5 | BootGuardian reports whether authentication was accepted, and which provider it is. |
-| 6 | It fetches the models that key can actually use, and you pick one. |
-| 7 | Changing the model invalidates the validation, so you validate again with the model you chose. |
-| 8 | **Save** — and only now does the connection exist. |
+| Diagnostic collection | Fixed command allowlist; collected output is sanitized. |
+| Drive inventory | Read-only collection; no device-writing operations. |
+| Renderer-to-main IPC | Arguments are checked against Zod schemas. |
+| Preload bridge | Exposes a limited set of application operations rather than unrestricted Electron IPC. |
+| Renderer process | Uses context isolation, sandboxing, disabled Node integration, and a restrictive Content Security Policy. |
+| Provider credentials | Key material is handled in the main process and is not returned to the renderer. |
+| AI responses | Repair plans are validated against a schema before being shown for review. |
+| Repair execution | Commands are checked against safety controls and require explicit per-command approval. |
+| Audit | Approvals, executions, and provider changes are recorded in an append-only JSONL log. |
 
-A validation token is issued only after the live service accepts the key. It is HMAC-signed with a per-process secret, expires after 10 minutes, and is bound to the exact `(kind, baseUrl, model, key)` tuple. `ProviderStore.save` refuses any input without a valid token, so a connection cannot be persisted without a real, successful validation.
+AI-generated text is not executed directly. A proposed command must pass application checks and receive the required user approval before execution.
 
-### Connection states
+## Visual identity and provider marks
 
-Every connection shows exactly one state, and the UI never presents a provider as usable unless it is `connected`:
+The BootGuardian logo and application icons are original project artwork. Regenerate those application assets with:
 
-| State | Meaning |
-|---|---|
-| `not_configured` | No key supplied yet. |
-| `awaiting_validation` | A key is present but has not been tested. |
-| `validating` | A request is in flight. |
-| `connected` | The live service accepted the key. |
-| `invalid_key` | Authentication was rejected (HTTP 401/403). |
-| `provider_unavailable` | The endpoint or model was not reachable or does not exist. |
-| `connection_error` | Network-level failure (DNS, refused, timeout, TLS). |
-
-Every failure state has a **Test again** button.
-
-### Provider catalogue
-
-These are *suggestions* — recipes that pre-fill an endpoint, a default model and a key-format hint. None is a working connection.
-
-| Provider | Kind | Base URL | Key format |
-|---|---|---|---|
-| OpenAI | `openai-compatible` | `https://api.openai.com/v1` | `sk-…`, `sk-proj-…`, `sk-svcacct-…` |
-| Anthropic | `anthropic` | *(auto)* | `sk-ant-…` |
-| Google Gemini | `gemini` | *(auto)* | `AIza…` |
-| Mistral | `openai-compatible` | `https://api.mistral.ai/v1` | no distinctive prefix — chosen by hand |
-| Groq | `openai-compatible` | `https://api.groq.com/openai/v1` | `gsk_…` |
-| DeepSeek | `openai-compatible` | `https://api.deepseek.com/v1` | `sk-…` (ambiguous with OpenAI) |
-| xAI | `openai-compatible` | `https://api.x.ai/v1` | `xai-…` |
-| Ollama | `openai-compatible` | `http://localhost:11434/v1` | no key needed (local) |
-| LM Studio | `openai-compatible` | `http://localhost:1234/v1` | no key needed (local) |
-| Custom | `custom-openai-compatible` | your URL | any OpenAI-compatible endpoint |
-
-**A ChatGPT Plus/ChatGPT subscription does not include an API key.** You need a key from the provider's own developer platform.
-
-### Key security
-
-- Keys are encrypted with **Electron `safeStorage`** (macOS Keychain, Windows DPAPI, Linux libsecret).
-- Keys **never** cross the IPC boundary toward the renderer. `saveProvider` accepts one; `listProviders` reports only `hasApiKey`.
-- Keys are never written to logs, never embedded in source, and never sent to any third-party identification service.
-- Every error message that can reach the renderer is scrubbed of anything key-shaped (`src/main/providers/errors.ts`).
-- Where OS secure storage is unavailable, the key is held **in memory for this session only** and is never written to disk — including a portable data directory on a pendrive.
-- `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, … are still honoured as a fallback for a connection that stores no key of its own.
-
----
-
-## USB & External Drives
-
-A dedicated section identifies attached storage. **It is strictly read-only.**
-
-| Platform | Tools used |
-|---|---|
-| Linux | `lsblk -b -J`, `findmnt -P -n`, `udevadm info`, `/sys/block/*` attributes, `blkid` |
-| Windows | `Get-Disk`, `Get-Partition`, `Get-Volume`, `Get-CimInstance Win32_DiskDrive` |
-| macOS | `diskutil list -plist`, `diskutil info -plist`, `df -k -P` |
-
-Each device reports: model, vendor, serial, kind (`usb-flash` / `external-hdd` / `external-ssd` / `sd-card` / `card-reader` / `removable-other` / `internal`), interface (`usb` / `thunderbolt` / `nvme` / `sata` / `sd` / `virtual`), capacity, sector sizes, removable flag, and its partitions — each with device path, label, filesystem, size, used/free space, mount point, mount state, and EFI/boot flags. Boot indicators (EFI system partition, BIOS boot partition, mounted at the active boot path, ISO 9660 media) are reported descriptively so you can see *why* a pendrive may or may not boot.
-
-The view rescans every five seconds and diffs consecutive scans, so plugging in or pulling out a pendrive is reported as *connected* / *disconnected* rather than just re-rendering.
-
-**What BootGuardian never does here:** format, partition, mount, unmount, write to a device, or run an automatic repair. `src/main/drives/types.ts` holds a `FORBIDDEN_DRIVE_COMMANDS` blocklist that no collector may violate, and it is asserted in the test suite.
-
----
-
-## Portable deployment
-
-BootGuardian can run from a pendrive. Two things are deliberately kept apart:
-
-- **Running portably** — the executable lives on removable media (AppImage, a Windows portable folder, an unpacked macOS `.app`).
-- **Storing data portably** — settings and logs are written next to the executable instead of the OS user-data directory.
-
-The second is **strictly opt-in**. Merely running from a pendrive never silently starts writing your data onto it. To opt in, either:
-
-- create an empty file named `BootGuardian.portable` next to the executable, **or**
-- launch with `BOOTGUARDIAN_PORTABLE=1`.
-
-Settings and logs then go to `BootGuardian-Data/` beside the executable. The **Portable** tab shows the detected mode, the data directory, whether it is writable, and the secrets policy in force.
-
-**API keys are never written to removable media.** On a portable run without OS secure storage they stay in memory for the session and must be re-entered after restart.
-
-```bash
-npm run dist:portable   # AppImage + Windows portable .exe + macOS .app.zip
-```
-
----
-
-## Safety model
-
-| Layer | Control |
-|---|---|
-| **Collectors** | Fixed allowlist of read-only commands. No user input reaches the shell. |
-| **Drive scanning** | Separate read-only allowlist plus `FORBIDDEN_DRIVE_COMMANDS`. No collector writes to a device. |
-| **Redaction** | Username, hostname, home directory, API keys, passwords, and MAC addresses are stripped before any data leaves the machine. |
-| **IPC boundary** | Every handler validates its arguments with Zod (`src/main/validation/ipc-schemas.ts`). The renderer is untrusted input. |
-| **Preload** | A frozen allowlist of channels. No arbitrary `ipcRenderer` access, no key ever returned. |
-| **Renderer isolation** | `contextIsolation: true`, `sandbox: true`, `nodeIntegration: false`, CSP with `object-src 'none'`, navigation and `window.open` denied. |
-| **AI output** | Every plan is validated against a Zod schema. Malformed responses are retried once, then rejected. |
-| **Provider validation** | A connection cannot be saved without a signed, expiring validation token bound to the exact endpoint, model and key. |
-| **Blocklist** | The main process hard-blocks `rm -rf /`, `dd` to devices, `mkfs`, `bcdedit` mutations, `csrutil`, NVRAM writes, `shutdown`, `diskpart`, and more — server-side, even if the UI is bypassed. |
-| **Approval** | Each command has its own checkbox. Critical-risk commands need a separate typed confirmation. |
-| **Audit log** | Every approval, execution, provider save and provider deletion is appended to `audit.jsonl`. |
-
----
-
-## Architecture
-
-```
-Renderer (React)            Preload (frozen allowlist)      Main (Node)
-────────────────           ────────────────────────         ─────────────────────
-App.tsx              ←──   window.bootguardian       ←──   ipc.ts (Zod-validated)
-├ ProviderSettings         (no key ever returned)          ├── portable.ts        ← portable mode
-├ DrivesView                                               ├── drives/
-├ PortableView                                             │   ├── linux.ts
-├ RepairPlanView                                           │   ├── windows.ts
-└ AuditLogView                                             │   ├── macos.ts
-                                                           │   ├── plist.ts       ← dependency-free
-                                                           │   └── parse.ts
-                                                           ├── providers/
-                                                           │   ├── catalog.ts    ← suggestions only
-                                                           │   ├── validate.ts   ← one endpoint only
-                                                           │   ├── validation-token.ts
-                                                           │   ├── anthropic.ts / openai.ts / gemini.ts
-                                                           │   └── errors.ts     ← key scrubbing
-                                                           ├── commands/
-                                                           │   ├── safety.ts     ← blocklist
-                                                           │   └── runner.ts     ← execution
-                                                           ├── diagnostics/
-                                                           │   ├── collectors.ts
-                                                           │   └── redact.ts
-                                                           ├── settings/store.ts ← safeStorage + tokens
-                                                           ├── storage/audit.ts
-                                                           └── validation/ipc-schemas.ts
-
-shared/  types.ts · format.ts · drive-diff.ts   (used by main and renderer)
-```
-
-**Security invariants:**
-- `nodeIntegration: false`, `contextIsolation: true`, `sandbox: true`
-- CSP: `default-src 'self'`, `object-src 'none'`, no inline scripts
-- API keys never leave the main process
-- AI responses are never executed directly — they go through schema validation → blocklist → user approval
-- Drive identification is read-only by construction
-
----
-
-## Visual identity
-
-Original artwork generated by `scripts/generate-icons.mjs` (pure Node, no dependencies, no network):
-
-- `src/renderer/assets/providers/<id>.png` — one 256×256 icon per provider, in that provider's accent colour
-- `src/renderer/assets/bootguardian/logo.png` — the BootGuardian shield logo
-- `src/renderer/assets/bootguardian/icon.png` — Linux/macOS application icon
-- `src/renderer/assets/bootguardian/icon.ico` — Windows multi-resolution icon
-
-These are **original** icons, not brand marks. Regenerate them with:
-
-```bash
+~~~bash
 npm run assets:icons
-```
+~~~
 
-They are imported by the renderer, so Vite emits them into `dist/renderer/assets` and electron-builder ships them inside the asar archive — they work in dev and in a packaged build alike.
+This script generates the BootGuardian product assets only; it does **not** generate provider logos.
 
----
+The interface includes separately sourced provider marks for OpenAI, DeepSeek, and LM Studio. Other providers use neutral letter monograms rather than third-party logo artwork. Provider marks remain the property of their respective owners and are not relicensed as open-source artwork.
 
-## Tests
+See [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) for source links and usage conditions. BootGuardian is an independent project and does not claim endorsement, sponsorship, or affiliation with those providers.
 
-```bash
-npm test           # vitest run
-npm run typecheck  # tsc --noEmit
-```
+## Build installers
 
-| File | Covers |
-|---|---|
-| `provider-detection.test.ts` | Key-format detection, specificity ranking, ambiguity, no key echo |
-| `provider-store.test.ts` | Validation is mandatory, token binding, secret handling, state persistence, env fallback, local providers |
-| `validation-token.test.ts` | Issue/verify, expiry, tampering, forged signatures, tuple binding |
-| `ipc-schemas.test.ts` | The renderer-facing IPC boundary rejects malformed input |
-| `drive-diff.test.ts` | Plug-in / pull-out / mount-change detection without hardware |
-| `format.test.ts` | Byte and duration formatting |
-| `portable.test.ts` | Opt-in detection, data-directory resolution, secrets policy |
-| `safety.test.ts` | Command blocklist and per-command approval |
-| `schema.test.ts` | Repair-plan schema validation |
-| `sanitize.test.ts` | Diagnostic redaction |
-| `drives-linux.test.ts` | Linux disk discovery, device classification, partitions, mount data and failure handling |
-| `drives-windows.test.ts` | Windows disk, partition and volume parsing and classification |
-| `drives-macos.test.ts` | macOS diskutil plist parsing and drive classification |
-| `drives-live-scan.test.ts` | Repeated scans and plug/unplug change detection |
-| `plist.test.ts` | macOS plist parsing and malformed-input handling |
-| `audit.test.ts` | Append-only audit log, permissions, concurrency and newline escaping |
-| `provider-endpoint.test.ts` | Provider endpoint routing and validation-token binding |
-| `security-fixes.test.ts` | Regression coverage for connection gating, key changes and read-only drive flags |
+Build targets are defined in package.json:
 
-Drive collectors are tested against **fixtures**, not hardware: no test formats, partitions, mounts or writes to a real device, and no test requires a pendrive to be plugged in.
+~~~bash
+npm run dist:linux      # AppImage and .deb
+npm run dist:win        # NSIS installer and MSI
+npm run dist:mac        # DMG and zip
+npm run dist:portable   # Linux AppImage, Windows portable executable, macOS zip
+~~~
 
----
+The Windows command intentionally builds the NSIS and MSI installers; use **dist:portable** for the portable Windows executable. Build and validate release packages on the target operating system or in CI configured for that platform.
 
-## Building installers
-
-Installers must be built on (or CI for) the target OS:
-
-```bash
-npm run dist:linux     # AppImage + .deb
-npm run dist:win       # NSIS + MSI + portable
-npm run dist:mac       # DMG + zip
-```
-
-For signed releases set `CSC_LINK` / `CSC_KEY_PASSWORD` (Windows) or `APPLE_ID` / `APPLE_APP_SPECIFIC_PASSWORD` (macOS notarization). A macOS `.icns` is not generated by this repo, so macOS builds fall back to the default icon unless you supply one.
-
----
+Code signing and macOS notarization require certificates and credentials configured for the relevant platform. Do not commit signing credentials, API keys, or other secrets to the repository.
 
 ## Privacy
 
-- Diagnostic data is redacted before display and before any API call.
-- Only the data you explicitly send to an AI provider leaves your machine.
-- Use **Ollama** or **LM Studio** for fully local, offline analysis — no data leaves your machine.
-- The audit log and settings live in `~/.config/BootGuardian/` (Linux), `~/Library/Application Support/BootGuardian/` (macOS), or `%APPDATA%/BootGuardian/` (Windows) — or, in portable mode, beside the executable.
+Diagnostic information is sanitized before it is displayed or sent to an AI provider. Only the diagnostic content needed for a request is sent when the user chooses to run an AI analysis.
 
----
+For local analysis, configure a local Ollama or LM Studio server and select that connection. Requests to a server running on the same machine can remain local; verify the server address and network exposure in your own environment.
+
+Settings and logs use the operating-system application-data directory by default. In portable data mode, they are stored in **BootGuardian-Data/** beside the executable.
 
 ## Troubleshooting
 
-**Provider test fails with 401** — the key was rejected. Generate a new one from the provider's own developer platform; a ChatGPT subscription does not include API access.
+**Provider authentication fails:** confirm that the key belongs to the selected provider and that the account has API access. A ChatGPT subscription is not an API key.
 
-**"This connection has not been validated yet"** — you changed the endpoint, model or key after validating. Press **Validate connection** again.
+**The connection needs validation again:** changing the provider endpoint, model, or key invalidates the previous validation. Validate the updated configuration before running analysis.
 
-**`pkexec` not found (Linux)** — install `policykit-1`, or run the command manually with `sudo` after reviewing it in the app.
+**A local provider is unavailable:** check that the local model server is running, that its API is enabled, and that the configured endpoint matches the server.
 
-**A pendrive shows `not-mounted`** — BootGuardian reports this but never mounts it for you. Mount it from your desktop environment or with `udisksctl mount -b /dev/sdX1`.
+**A drive appears as not mounted:** this is reported as device state. Mounting is deliberately outside the drive inventory workflow; use your operating system's normal disk-management interface.
 
-**Commands time out** — increase the timeout in `src/main/commands/runner.ts`. Some operations (e.g. `grub-install`) are slow on large disks.
-
-**Plan parse error** — the AI returned malformed JSON. The app retries once automatically. If it still fails, try a different model or reduce the diagnostic bundle size.
-
----
+**A repair plan is rejected:** the AI response may not match the required schema or may contain an unsupported command. Review the diagnostics and retry with a supported model; do not bypass the application's safety checks.
 
 ## License
 
-MIT
+No LICENSE file is currently present in this repository. The previous MIT label has been removed because the repository does not yet include a license granting reuse, modification, or redistribution rights. Add an appropriate LICENSE file before describing the project as MIT-licensed.
