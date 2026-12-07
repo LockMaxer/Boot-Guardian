@@ -26,6 +26,8 @@ Every push to `main` and every pull request runs the verification workflow on No
 
 ## Quick start
 
+**Development requirement:** Node.js 22.12.0 or newer, with npm.
+
 Clone the repository, install dependencies, and start the development app:
 
 ~~~bash
