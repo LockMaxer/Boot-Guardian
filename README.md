@@ -5,13 +5,14 @@
 BootGuardian is a desktop application for investigating boot and startup problems. It combines system diagnostics, read-only removable-drive discovery, AI-assisted repair plans, and explicit user approval for every repair command.
 
 **Targets:** Linux, macOS, and Windows  
-**Current version:** 0.1.0 — early development
+**Current version:** 0.1.0 — early development  
+**Validated toolchain:** Node.js 22.12+, Electron 45.6.1, electron-builder 26.18.1
 
 > **Important:** System diagnostics and drive discovery are read-only. Repair-plan execution is a separate feature and may change system configuration. Review every proposed command before approving it.
 
 ## Features
 
-- **System diagnostics:** collects selected operating-system information and redacts sensitive data before it is sent to an AI provider.
+- **System diagnostics:** collects selected boot, startup, service, event-log, and operating-system information. Raw collector output is not shown in the UI; it is redacted before provider analysis. Collection is read-only and starts only after a usable provider connection has been validated.
 - **USB and external-drive inventory:** identifies removable devices, partitions, filesystems, capacity, mount state, and boot-related indicators. The inventory collector does not format, partition, mount, unmount, or write to drives.
 - **AI provider configuration:** supports cloud providers, local model servers, and custom OpenAI-compatible endpoints. A provider is not considered connected until its credentials and selected model have been validated.
 - **Repair plans:** presents findings, possible causes, commands, risk levels, and rollback notes for review.
@@ -83,7 +84,7 @@ A ChatGPT subscription does not include an OpenAI API key. API access and billin
 - The renderer receives only whether a provider has a key; saved key material is not returned to it.
 - Diagnostic data is redacted before provider requests.
 - Provider errors surfaced in the interface are scrubbed to avoid exposing key-shaped values.
-- Provider-specific environment variables can be used as fallbacks for supported built-in providers. A custom provider does not automatically inherit another provider's environment key.
+- Provider-specific environment variables can be used as fallbacks for supported built-in providers: `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, `GOOGLE_API_KEY`, `MISTRAL_API_KEY`, `GROQ_API_KEY`, `DEEPSEEK_API_KEY`, and `XAI_API_KEY`. A custom provider does not automatically inherit another provider's environment key.
 
 ## USB and external drives
 
@@ -122,7 +123,7 @@ BootGuardian applies several separate controls:
 | Renderer process | Uses context isolation, sandboxing, disabled Node integration, and a restrictive Content Security Policy. |
 | Provider credentials | Key material is handled in the main process and is not returned to the renderer. |
 | AI responses | Repair plans are validated against a schema before being shown for review. |
-| Repair execution | Commands are checked against safety controls and require explicit per-command approval. |
+| Repair execution | Commands are checked against application safety rules; destructive disk/partition operations and selected boot-configuration changes are blocked. Every command still requires explicit per-command approval; critical-risk commands require a separate confirmation. |
 | Audit | Approvals, executions, and provider changes are recorded in an append-only JSONL log. |
 
 AI-generated text is not executed directly. A proposed command must pass application checks and receive the required user approval before execution.
@@ -143,7 +144,7 @@ See [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) for source links and usage 
 
 ## Test suite
 
-The current default-branch suite passes **407 tests across 22 files**.
+The current default-branch suite passes **407 tests across 22 files**. The CI workflow runs this suite on Node.js 22 and 24, then performs TypeScript validation and a production build.
 
 Run the checks locally:
 
@@ -153,13 +154,15 @@ npm run typecheck
 npm run build
 ~~~
 
+CI is configured in `.github/workflows/ci.yml` and runs on pushes to `main` and pull requests targeting `main`.
+
 Coverage includes cross-platform disk metadata parsing, Linux/Windows/macOS drive discovery, read-only drive reporting, provider validation and credential handling, IPC schemas, audit logging, and static rendering of the diagnostics workflow.
 
 In particular, `drives-parse.test.ts` covers normalization and parsing of drive metadata, while `ui-smoke.test.tsx` checks that the diagnostics flow is gated on a validated provider and does not render raw collector output.
 
 ## Build installers
 
-Build targets are defined in package.json:
+Build targets are defined in `package.json`. All build scripts write their artifacts to `release/`:
 
 ~~~bash
 npm run dist:linux      # AppImage and .deb
@@ -168,13 +171,13 @@ npm run dist:mac        # DMG and zip
 npm run dist:portable   # Linux AppImage, Windows portable executable, macOS zip
 ~~~
 
-The Windows command intentionally builds the NSIS and MSI installers; use **dist:portable** for the portable Windows executable. Build and validate release packages on the target operating system or in CI configured for that platform.
+The Windows command intentionally builds the NSIS and MSI installers; use **dist:portable** for the portable Windows executable. On Linux, `npm run dist:linux` generates `BootGuardian-0.1.0-linux-x86_64.AppImage` and `BootGuardian-0.1.0-linux-amd64.deb` in `release/`. Build and validate release packages on the target operating system or in CI configured for that platform. The build scripts do not configure code signing or macOS notarization automatically.
 
 Code signing and macOS notarization require certificates and credentials configured for the relevant platform. Do not commit signing credentials, API keys, or other secrets to the repository.
 
 ## Privacy
 
-Diagnostic information is sanitized before it is displayed or sent to an AI provider. Only the diagnostic content needed for a request is sent when the user chooses to run an AI analysis.
+Diagnostic output is redacted before it is displayed or sent to an AI provider. Analysis is user-initiated and is sent only to the validated provider selected in the workflow.
 
 For local analysis, configure a local Ollama or LM Studio server and select that connection. Requests to a server running on the same machine can remain local; verify the server address and network exposure in your own environment.
 
