@@ -182,9 +182,12 @@ export class MacOsDriveCollector implements DriveCollector {
     const mountPoint = asString(pick('MountPoint'))
     const fileSystem = mapMacFileSystem(asString(pick('FilesystemType')))
     const isEfi = content.toLowerCase() === 'efi'
-    const isBootPartition = mountPoint === '/'
 
+    // `df` is authoritative about what is actually mounted, so it fills in a
+    // mountpoint `diskutil` left blank (e.g. the APFS container of a boot volume).
     const row = usage.byDevice.get(device) ?? (mountPoint ? usage.byMount.get(mountPoint) : undefined)
+    const resolvedMountPoint = mountPoint ?? row?.mountPoint
+    const isBootPartition = resolvedMountPoint === '/'
 
     const partition: DrivePartition = {
       ...emptyPartition(device, 'darwin'),
@@ -195,8 +198,8 @@ export class MacOsDriveCollector implements DriveCollector {
       partUuid: asString(pick('PartitionUUID')),
       sizeBytes,
       ...deriveUsage(sizeBytes, row?.usedBytes, row?.freeBytes),
-      mountPoint,
-      mountState: normalizeMountState(mountPoint),
+      mountPoint: resolvedMountPoint,
+      mountState: normalizeMountState(resolvedMountPoint),
       isBootPartition,
       isEfi,
       readOnly: false
@@ -229,6 +232,7 @@ interface RawAllDisksEntry {
 interface DfRow {
   usedBytes: number
   freeBytes: number
+  mountPoint?: string
 }
 
 interface DfUsage {
@@ -339,6 +343,11 @@ function macBootIndicators(partition: DrivePartition, content: string, volumeNam
   if (normalized === 'apple_hfs') indicators.push('Apple HFS+ volume')
   if (normalized === 'microsoft basic data') indicators.push('Microsoft basic data partition (Windows/EFI data)')
   if (normalized === 'windows recovery') indicators.push('Windows Recovery Environment partition present')
+  // A DOS_FAT_32 partition is what a bootable pendrive or a Boot Camp EFI
+  // partition looks like on macOS; the content type is the only signal here.
+  if (normalized === 'dos_fat_32' || normalized === 'dos_fat_16' || normalized === 'dos_fat_12') {
+    indicators.push(`${content.toUpperCase()} partition (FAT — bootable media format)`)
+  }
   if (partition.mountPoint === '/') indicators.push('Mounted at the active boot path (/)')
 
   indicators.push(
@@ -436,10 +445,13 @@ function parseDfRows(raw: string): DfUsage {
     if (!source.startsWith('/dev/')) continue
     const row: DfRow = {
       usedBytes: Math.max(0, used) * 1024,
-      freeBytes: Math.max(0, available) * 1024
+      freeBytes: Math.max(0, available) * 1024,
+      mountPoint
     }
     usage.byDevice.set(source, row)
     if (mountPoint) usage.byMount.set(mountPoint, row)
   }
   return usage
 }
+
+[executed on device: LinuxMint (07d26072-608d-4638-ab1d-0e014f155998)]
