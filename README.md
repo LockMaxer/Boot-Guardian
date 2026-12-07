@@ -4,11 +4,14 @@
 
 BootGuardian is a desktop application for investigating boot and startup problems. It combines system diagnostics, read-only removable-drive discovery, AI-assisted repair plans, and explicit user approval for every repair command.
 
-**Targets:** Linux, macOS, and Windows  
-**Current version:** 0.1.0 — early development  
+**Application scope:** Linux, macOS, and Windows  
+**Current version:** 0.1.0 — early development (not a stable release)  
+**Validated release packages:** Linux x86_64 AppImage and Debian package  
 **Validated toolchain:** Node.js 22.12+, Electron 45.6.1, electron-builder 26.18.1
 
 > **Important:** System diagnostics and drive discovery are read-only. Repair-plan execution is a separate feature and may change system configuration. Review every proposed command before approving it.
+>
+> **Release status:** The Linux x86_64 AppImage and Debian package have been built and launch/package-checked locally. They are not yet published as GitHub Release downloads. The latest automated release workflow ended before a job started; Windows and macOS installers have not been validated for this version. Check [Releases](https://github.com/LockMaxer/Boot-Guardian/releases) for actual downloadable assets.
 
 ## Features
 
@@ -20,6 +23,20 @@ BootGuardian is a desktop application for investigating boot and startup problem
 - **Portable mode:** can run from removable media, with optional data storage beside the application.
 
 Nothing in the repair workflow is approved automatically.
+
+## Current implementation status
+
+| Area | Implemented behavior | Validation boundary |
+|---|---|---|
+| Boot and startup diagnostics | Collects selected operating-system, boot, service, startup, and event information. | Collection is read-only; analysis is user-initiated and requires a validated provider. |
+| USB and external drives | Lists removable devices, partitions, filesystems, capacities, and mount state. | Inventory does not mount, unmount, format, partition, or write to a device. |
+| AI providers | Supports built-in provider presets and custom OpenAI-compatible endpoints, with explicit connection validation. | A preset is not an authenticated connection; the user's endpoint, model, and credentials must validate. |
+| Repair planning | Displays findings, suggested commands, risk levels, and rollback notes. | A proposal is not executed automatically. Every command requires approval; critical-risk commands require additional confirmation. |
+| Security and privacy | Uses validated IPC inputs, a restricted preload bridge, credential isolation, diagnostic redaction, and an audit log. | Destructive disk/partition operations and selected boot-configuration changes are blocked by application rules. |
+| Portable operation | Supports optional data storage beside the executable. | Portable data mode is opt-in; API keys are not written to the removable data directory. |
+| Release packaging | Linux x86_64 AppImage and Debian packages have been built and locally checked. | No stable release is published. Windows/macOS packages, signing, and notarization remain unverified for this version. |
+
+These boundaries describe the current 0.1.0 early-development build, not a guarantee that every machine or provider is supported.
 
 ## Continuous integration
 
@@ -171,7 +188,7 @@ npm run dist:mac        # DMG and zip
 npm run dist:portable   # Linux AppImage, Windows portable executable, macOS zip
 ~~~
 
-The Windows command intentionally builds the NSIS and MSI installers; use **dist:portable** for the portable Windows executable. On Linux, `npm run dist:linux` generates `BootGuardian-0.1.0-linux-x86_64.AppImage` and `BootGuardian-0.1.0-linux-amd64.deb` in `release/`. Build and validate release packages on the target operating system or in CI configured for that platform. The build scripts do not configure code signing or macOS notarization automatically.
+The Windows command intentionally builds the NSIS and MSI installers; use **dist:portable** for the portable Windows executable. On Linux x86_64, `npm run dist:linux` generates `BootGuardian-0.1.0-linux-x86_64.AppImage` and `BootGuardian-0.1.0-linux-amd64.deb` in `release/`. Both Linux package formats were checked locally; the AppImage was launched for a UI smoke test and the Debian package metadata and contents were inspected. This does not replace testing on other distributions or hardware. Build and validate release packages on the target operating system or in CI configured for that platform. The build scripts do not configure code signing or macOS notarization automatically.
 
 Code signing and macOS notarization require certificates and credentials configured for the relevant platform. Do not commit signing credentials, API keys, or other secrets to the repository.
 
