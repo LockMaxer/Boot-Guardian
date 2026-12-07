@@ -23,7 +23,7 @@ export const PROVIDER_SUGGESTIONS: ProviderSuggestion[] = [
     docsUrl: 'https://platform.openai.com/api-keys',
     accentColor: '#0ea47a',
     configured: false,
-    icon: './assets/providers/openai.png'
+    icon: './assets/providers/openai.svg'
   },
   {
     id: 'anthropic',
@@ -39,7 +39,6 @@ export const PROVIDER_SUGGESTIONS: ProviderSuggestion[] = [
     docsUrl: 'https://console.anthropic.com/settings/keys',
     accentColor: '#d97757',
     configured: false,
-    icon: './assets/providers/anthropic.png'
   },
   {
     id: 'gemini',
@@ -55,7 +54,6 @@ export const PROVIDER_SUGGESTIONS: ProviderSuggestion[] = [
     docsUrl: 'https://aistudio.google.com/apikey',
     accentColor: '#4b8ef2',
     configured: false,
-    icon: './assets/providers/gemini.png'
   },
   {
     id: 'mistral',
@@ -71,7 +69,6 @@ export const PROVIDER_SUGGESTIONS: ProviderSuggestion[] = [
     docsUrl: 'https://console.mistral.ai/api-keys',
     accentColor: '#ff7000',
     configured: false,
-    icon: './assets/providers/mistral.png'
   },
   {
     id: 'groq',
@@ -87,7 +84,6 @@ export const PROVIDER_SUGGESTIONS: ProviderSuggestion[] = [
     docsUrl: 'https://console.groq.com/keys',
     accentColor: '#f5506e',
     configured: false,
-    icon: './assets/providers/groq.png'
   },
   {
     id: 'deepseek',
@@ -103,7 +99,7 @@ export const PROVIDER_SUGGESTIONS: ProviderSuggestion[] = [
     docsUrl: 'https://platform.deepseek.com/api_keys',
     accentColor: '#4d6bfe',
     configured: false,
-    icon: './assets/providers/deepseek.png'
+    icon: './assets/providers/deepseek.svg'
   },
   {
     id: 'xai',
@@ -119,7 +115,6 @@ export const PROVIDER_SUGGESTIONS: ProviderSuggestion[] = [
     docsUrl: 'https://console.x.ai',
     accentColor: '#8b8fa3',
     configured: false,
-    icon: './assets/providers/xai.png'
   },
   {
     id: 'ollama',
@@ -135,7 +130,6 @@ export const PROVIDER_SUGGESTIONS: ProviderSuggestion[] = [
     docsUrl: 'https://ollama.com',
     accentColor: '#b8b8b8',
     configured: false,
-    icon: './assets/providers/ollama.png'
   },
   {
     id: 'lmstudio',
@@ -151,7 +145,7 @@ export const PROVIDER_SUGGESTIONS: ProviderSuggestion[] = [
     docsUrl: 'https://lmstudio.ai/docs',
     accentColor: '#7c5cff',
     configured: false,
-    icon: './assets/providers/lmstudio.png'
+    icon: './assets/providers/lmstudio.svg'
   },
   {
     id: 'custom',
@@ -165,7 +159,6 @@ export const PROVIDER_SUGGESTIONS: ProviderSuggestion[] = [
     keyPrefixPatterns: [],
     accentColor: '#6c7086',
     configured: false,
-    icon: './assets/providers/custom.png'
   }
 ]
 

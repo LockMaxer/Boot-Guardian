@@ -18,7 +18,12 @@ describe('provider suggestion catalog', () => {
     expect(new Set(PROVIDER_SUGGESTIONS.map((s) => s.id)).size).toBe(PROVIDER_SUGGESTIONS.length)
     for (const suggestion of PROVIDER_SUGGESTIONS) {
       expect(suggestion.configured).toBe(false)
-      expect(suggestion.icon).toMatch(/^\.\/assets\/providers\/.+\.png$/)
+      const permittedAssets: Record<string, string | undefined> = {
+        openai: './assets/providers/openai.svg',
+        deepseek: './assets/providers/deepseek.svg',
+        lmstudio: './assets/providers/lmstudio.svg'
+      }
+      expect(suggestion.icon).toBe(permittedAssets[suggestion.id])
     }
   })
 })

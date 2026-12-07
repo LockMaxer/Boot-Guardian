@@ -73,11 +73,12 @@ export interface ProviderSuggestion {
   /** Regex source strings matched against the *prefix* of a pasted key. */
   keyPrefixPatterns: string[]
   docsUrl?: string
-  /** Accent colour used to tint the generated PNG icon. */
+  /** Accent colour used by provider UI accents and neutral icon fallbacks. */
   accentColor: string
   /** Always false: a suggestion is not a connection. */
   configured: false
-  icon: string
+  /** Official provider artwork, included only when its published terms allow it. */
+  icon?: string
 }
 
 export interface ProviderKeyDetection {

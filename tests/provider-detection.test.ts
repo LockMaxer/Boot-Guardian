@@ -68,9 +68,14 @@ describe('provider suggestion catalogue', () => {
     }
   })
 
-  it('gives every suggestion an icon path under assets/providers', () => {
+  it('bundles provider logos only when public brand terms permit their use', () => {
+    const approvedAssets: Record<string, string | undefined> = {
+      openai: './assets/providers/openai.svg',
+      deepseek: './assets/providers/deepseek.svg',
+      lmstudio: './assets/providers/lmstudio.svg'
+    }
     for (const suggestion of PROVIDER_SUGGESTIONS) {
-      expect(suggestion.icon).toMatch(/^\.\/assets\/providers\/[a-z0-9-]+\.png$/)
+      expect(suggestion.icon).toBe(approvedAssets[suggestion.id])
     }
   })
 

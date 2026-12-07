@@ -6,7 +6,7 @@
  * network. Running `node scripts/generate-icons.mjs` from the project root
  * recreates every file below byte-identically:
  *
- *   src/renderer/assets/providers/<id>.png   256x256 RGBA, one per suggestion
+ *   Provider marks are separately sourced official SVG assets and are not generated here.
  *   src/renderer/assets/bootguardian/logo.png   512x512 RGBA, transparent bg
  *   src/renderer/assets/bootguardian/icon.png   512x512 RGBA, rounded-square bg
  *   src/renderer/assets/bootguardian/icon.ico   16/32/48/256 PNG-compressed entries
@@ -286,6 +286,37 @@ class Surface {
         inset = rS - Math.sqrt(Math.max(0, rS * rS - t * t))
       }
       this.span(row, x0 + inset, x1 - inset, colAt(hS > 0 ? yc / hS : 0), out)
+    }
+  }
+
+  /**
+   * Stroke the inner edge of a rounded rectangle with an annulus of the given
+   * thickness. Drawn with source-over only, so it never disturbs the fill
+   * underneath (a destination-out "outline" trick would punch a hole in it).
+   */
+  roundedRectRim(x, y, w, h, radius, thickness, col) {
+    const r = Math.max(0, Math.min(radius, Math.min(w, h) / 2))
+    const t = Math.max(0, Math.min(thickness, r))
+    if (t <= 0 || w <= 0 || h <= 0) return
+    const x0 = x
+    const y0 = y
+    const x1 = x + w
+    const y1 = y + h
+    // Straight runs between the corner arcs.
+    this.rect(x0 + r, y0 + t, w - 2 * r, t, col)
+    this.rect(x0 + r, y1 - t, w - 2 * r, t, col)
+    this.rect(x0 + t, y0 + r, t, h - 2 * r, col)
+    this.rect(x1 - t, y0 + r, t, h - 2 * r, col)
+    // Insets keep the corner centres fixed, so the corner arcs are plain
+    // annuli centred on the same points as the rectangle's corners.
+    const corners = [
+      [x0 + r, y0 + r, 180, 270],
+      [x1 - r, y0 + r, 270, 360],
+      [x1 - r, y1 - r, 0, 90],
+      [x0 + r, y1 - r, 90, 180]
+    ]
+    for (const [cx, cy, a0, a1] of corners) {
+      this.polygon(arcPolygon(cx, cy, r, r - t, a0, a1, 14), col)
     }
   }
 
@@ -695,12 +726,10 @@ function drawBootMotif(size, options) {
       const rgb = overRgb(base, [255, 255, 255], sheen)
       return [...rgb, 255]
     })
-    // Thin inner rim.
+    // Thin inner rim, stroked on top of the fill so the tile stays opaque.
     const rim = Math.max(1, Math.round(size / 256))
-    surface.roundedRect(pad + rim, pad + rim, box - rim * 2, box - rim * 2,
-      Math.max(0, radius - rim), [255, 255, 255, Math.round(0.09 * 255)])
-    surface.roundedRect(pad + rim * 2, pad + rim * 2, box - rim * 4, box - rim * 4,
-      Math.max(0, radius - rim * 2), [255, 255, 255, Math.round(0.09 * 255)], true)
+    surface.roundedRectRim(pad, pad, box, box, radius, rim,
+      [255, 255, 255, Math.round(0.14 * 255)])
   }
 
   const motifScale = options.background === 'square' ? 0.88 : 1
@@ -830,27 +859,11 @@ function writeFile(absolutePath, buffer) {
 }
 
 function main() {
-  const accents = readProviderAccents()
-  if (accents.length !== 10) {
-    throw new Error(`Expected 10 provider suggestions in catalog.ts, found ${accents.length}`)
-  }
-
-  // 1. Provider icons.
-  for (const provider of accents) {
-    const glyph = PROVIDER_GLYPH[provider.id]
-    if (!glyph) throw new Error(`No glyph defined for provider id "${provider.id}"`)
-    const rgba = drawProviderIcon(provider.accent, glyph)
-    const png = encodePng(256, 256, rgba)
-    writeFile(join(PROVIDERS_DIR, `${provider.id}.png`), png)
-  }
-
-  // 2. App logo (transparent background).
+  // Provider marks are not generated: official, separately sourced SVG assets
+  // live in src/renderer/assets/providers. Unapproved marks use monograms.
   writeFile(join(BOOT_DIR, 'logo.png'), encodePng(512, 512, drawBootMotif(512, { background: 'none' })))
-
-  // 3. App icon on a solid rounded square (Linux AppImage / deb).
   writeFile(join(BOOT_DIR, 'icon.png'), encodePng(512, 512, drawBootMotif(512, { background: 'square' })))
 
-  // 4. Windows multi-resolution icon.
   const sizes = [16, 32, 48, 256]
   const ico = encodeIco(sizes.map((size) => ({
     size,
@@ -860,11 +873,9 @@ function main() {
 
   const width = Math.max(...written.map((entry) => entry.path.length))
   for (const entry of written) {
-    console.log(`wrote ${entry.path.padEnd(width)}  ${String(entry.bytes).padStart(7)} bytes`)
+    console.log('wrote ' + entry.path.padEnd(width) + '  ' + String(entry.bytes).padStart(7) + ' bytes')
   }
-  console.log(`\n${written.length} files written to src/renderer/assets`)
+  console.log(String.fromCharCode(10) + written.length + ' BootGuardian identity files written')
 }
 
 main()
-
-[executed on device: LinuxMint (07d26072-608d-4638-ab1d-0e014f155998)]
