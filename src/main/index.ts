@@ -1,5 +1,5 @@
 import { app, BrowserWindow, shell } from 'electron'
-import { existsSync, readdirSync } from 'node:fs'
+import { readdirSync } from 'node:fs'
 import { mkdir } from 'node:fs/promises'
 import path from 'node:path'
 import { registerIpcHandlers } from './ipc'
@@ -36,18 +36,30 @@ function windowIcon(): string | undefined {
   // `win.icon` in package.json). This is a best-effort window icon for the
   // unpacked case.
   //
-  // Vite content-hashes emitted assets (`icon-a1b2c3d4.png`), so the source
-  // filename is never what lands on disk; resolve the hashed name instead of
-  // probing a path that cannot exist.
-  const dir = path.join(__dirname, '../renderer/assets/bootguardian')
-  try {
-    const match = readdirSync(dir)
-      .filter((name) => /^icon-[A-Za-z0-9_-]+\.png$/.test(name))
+  // Vite content-hashes emitted assets and flattens them out of their source
+  // subdirectory: `assets/bootguardian/icon.png` is emitted as
+  // `assets/icon-a1b2c3d4.png`. So neither the source path nor the source
+  // filename is what lands on disk, and probing either one alone silently
+  // yields no icon at all. Both layouts are checked, and within a directory
+  // both the hashed and the plain name are accepted, so this resolves in dev
+  // (source tree) and in a build (hashed, flat) alike.
+  const dirs = [
+    path.join(__dirname, '../renderer/assets'),
+    path.join(__dirname, '../renderer/assets/bootguardian')
+  ]
+  for (const dir of dirs) {
+    let names: string[]
+    try {
+      names = readdirSync(dir)
+    } catch {
+      continue
+    }
+    const match = names
+      .filter((name) => /^icon(-[A-Za-z0-9_-]+)?\.png$/.test(name))
       .sort()[0]
-    return match ? path.join(dir, match) : undefined
-  } catch {
-    return undefined
+    if (match) return path.join(dir, match)
   }
+  return undefined
 }
 
 function createWindow(): void {
@@ -150,3 +162,5 @@ if (!gotLock) {
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit()
 })
+
+[executed on device: LinuxMint (07d26072-608d-4638-ab1d-0e014f155998)]
