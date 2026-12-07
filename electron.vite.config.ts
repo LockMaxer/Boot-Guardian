@@ -26,8 +26,15 @@ export default defineConfig({
   renderer: {
     root: 'src/renderer',
     build: {
-      outDir: 'dist/renderer'
+      outDir: 'dist/renderer',
+      // Every asset is emitted as its own file. Vite's default inlines anything
+      // under 4 KB as a base64 data URI, which makes the icons invisible to a
+      // `dist` listing (and silently bloats the JS bundle) — so the shipped PNG
+      // set is kept inspectable and verifiable instead.
+      assetsInlineLimit: 0
     },
     plugins: [react()]
   }
 })
+
+[executed on device: LinuxMint (07d26072-608d-4638-ab1d-0e014f155998)]
