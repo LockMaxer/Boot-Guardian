@@ -77,7 +77,7 @@
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
-      "icon": "src/renderer/assets/bootguardian/icon.ico"
+      "installerIcon": "src/renderer/assets/bootguardian/icon.ico"
     },
     "portable": {
       "artifactName": "${productName}-${version}-portable.${ext}"
