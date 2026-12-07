@@ -1,13 +1,17 @@
 import { useState, useEffect, useCallback } from 'react'
 import type {
   DiagnosticBundle, AiRepairPlan, PublicProviderConfig,
-  CommandRunResult, ProviderConfigInput, PlatformId
+  CommandRunResult, PlatformId
 } from '../shared/types'
+import { APP_LOGO } from './assets/providerIcons'
 import { ProviderSettings } from './components/ProviderSettings'
 import { RepairPlanView } from './components/RepairPlanView'
 import { AuditLogView } from './components/AuditLogView'
+import { DrivesView } from './components/DrivesView'
+import { PortableView } from './components/PortableView'
+import { providerStateMeta } from './components/ProviderStateChip'
 
-type Tab = 'dashboard' | 'diagnostics' | 'repair' | 'providers' | 'audit'
+type Tab = 'dashboard' | 'diagnostics' | 'repair' | 'providers' | 'drives' | 'portable' | 'audit'
 type Phase = 'idle' | 'collecting' | 'collected' | 'analyzing' | 'analyzed' | 'running' | 'done'
 
 const TABS: { id: Tab; label: string; icon: string }[] = [
@@ -15,6 +19,8 @@ const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: 'diagnostics', label: 'Diagnostics', icon: '⚙' },
   { id: 'repair', label: 'Repair Plan', icon: '🛠' },
   { id: 'providers', label: 'AI Providers', icon: '◈' },
+  { id: 'drives', label: 'USB & Drives', icon: '▤' },
+  { id: 'portable', label: 'Portable Mode', icon: '⏏' },
   { id: 'audit', label: 'Audit Log', icon: '☰' },
 ]
 
@@ -30,13 +36,24 @@ export default function App() {
   const [statusMsg, setStatusMsg] = useState('')
   const [error, setError] = useState('')
 
-  useEffect(() => {
-    window.bootguardian.getPlatform().then(setPlatform)
-    window.bootguardian.listProviders().then((list) => {
-      setProviders(list)
-      if (list.length > 0) setSelectedProvider(list[0]!.id)
+  const refreshProviders = useCallback(async () => {
+    const list = await window.bootguardian.listProviders()
+    setProviders(list)
+    setSelectedProvider((current) => {
+      if (list.length === 0) return ''
+      if (current && list.some((p) => p.id === current)) return current
+      // Prefer a connection the main process has actually validated.
+      const usable = list.find((p) => p.state === 'connected')
+      return (usable ?? list[0])?.id ?? ''
     })
   }, [])
+
+  useEffect(() => {
+    window.bootguardian.getPlatform()
+      .then(setPlatform)
+      .catch((e) => setError(String(e)))
+    refreshProviders().catch((e) => setError(String(e)))
+  }, [refreshProviders])
 
   const collect = useCallback(async () => {
     setError('')
@@ -53,8 +70,11 @@ export default function App() {
     }
   }, [])
 
+  const selected = providers.find((p) => p.id === selectedProvider)
+  const selectedUsable = selected?.state === 'connected'
+
   const analyze = useCallback(async () => {
-    if (!bundle || !selectedProvider) return
+    if (!bundle || !selectedProvider || !selectedUsable) return
     setError('')
     setPhase('analyzing')
     setStatusMsg(`Sending to ${selectedProvider}…`)
@@ -68,7 +88,7 @@ export default function App() {
       setError(String(e))
       setPhase('collected')
     }
-  }, [bundle, selectedProvider])
+  }, [bundle, selectedProvider, selectedUsable])
 
   const handleRun = useCallback(async (approvedIds: string[], allowCritical: boolean) => {
     if (!plan) return
@@ -86,27 +106,17 @@ export default function App() {
     }
   }, [plan])
 
-  const handleSaveProvider = useCallback(async (input: ProviderConfigInput) => {
-    const saved = await window.bootguardian.saveProvider(input)
-    setProviders((prev) => {
-      const idx = prev.findIndex((p) => p.id === saved.id)
-      if (idx >= 0) { const next = [...prev]; next[idx] = saved; return next }
-      return [...prev, saved]
-    })
-  }, [])
-
-  const handleDeleteProvider = useCallback(async (id: string) => {
-    await window.bootguardian.deleteProvider(id)
-    setProviders((prev) => prev.filter((p) => p.id !== id))
-  }, [])
-
   const busy = ['collecting', 'analyzing', 'running'].includes(phase)
 
   return (
     <div className="app-shell">
       <nav className="sidebar">
         <div className="logo">
-          <span className="logo-icon">⬡</span>
+          {APP_LOGO ? (
+            <img className="logo-image" src={APP_LOGO} alt="" width={22} height={22} />
+          ) : (
+            <span className="logo-icon">⬡</span>
+          )}
           <span className="logo-text">BootGuardian</span>
         </div>
         <div className="platform-badge">{platform}</div>
@@ -173,20 +183,43 @@ export default function App() {
                 <button className="btn btn-primary" onClick={collect} disabled={busy}>
                   {phase === 'collecting' ? 'Collecting…' : '① Collect Diagnostics'}
                 </button>
-                <select
-                  className="select"
-                  value={selectedProvider}
-                  onChange={(e) => setSelectedProvider(e.target.value)}
-                  disabled={providers.length === 0}
-                >
-                  {providers.map((p) => (
-                    <option key={p.id} value={p.id}>{p.name} ({p.model})</option>
-                  ))}
-                </select>
-                <button className="btn btn-secondary" onClick={analyze} disabled={!bundle || busy || !selectedProvider}>
+                <div className="field provider-field">
+                  <label htmlFor="provider-select">AI provider (stored, validated connections only)</label>
+                  <select
+                    id="provider-select"
+                    className="select"
+                    value={selectedProvider}
+                    onChange={(e) => setSelectedProvider(e.target.value)}
+                    disabled={providers.length === 0}
+                  >
+                    {providers.length === 0 && <option value="">No stored connections</option>}
+                    {providers.map((p) => {
+                      const meta = providerStateMeta(p.state)
+                      return (
+                        <option key={p.id} value={p.id} disabled={p.state !== 'connected'}>
+                          {p.name} · {p.model} · {meta.label}
+                          {p.state === 'connected' ? '' : ' — unusable until validated'}
+                        </option>
+                      )
+                    })}
+                  </select>
+                </div>
+                <button className="btn btn-secondary" onClick={analyze} disabled={!bundle || busy || !selectedProvider || !selectedUsable}>
                   {phase === 'analyzing' ? 'Analyzing…' : '② Generate Repair Plan'}
                 </button>
               </div>
+              {providers.length > 0 && !selectedUsable && (
+                <p className="inline-warn">
+                  The selected connection is <strong>{selected ? providerStateMeta(selected.state).label : 'not configured'}</strong>.
+                  Only a connection validated as Connected can be used. Open the AI Providers tab to validate or add one.
+                </p>
+              )}
+              {providers.length === 0 && (
+                <p className="muted-note">
+                  No stored connections yet. Add one in the AI Providers tab — a suggestion only becomes usable after
+                  you paste a key and it validates against the live service.
+                </p>
+              )}
             </div>
           </div>
         )}
@@ -251,9 +284,22 @@ export default function App() {
             <h1>AI Providers</h1>
             <ProviderSettings
               providers={providers}
-              onSave={handleSaveProvider}
-              onDelete={handleDeleteProvider}
+              onRefresh={refreshProviders}
             />
+          </div>
+        )}
+
+        {tab === 'drives' && (
+          <div className="page">
+            <h1>USB & External Drives</h1>
+            <DrivesView />
+          </div>
+        )}
+
+        {tab === 'portable' && (
+          <div className="page">
+            <h1>Portable Mode</h1>
+            <PortableView />
           </div>
         )}
 

@@ -60,5 +60,22 @@ export const FORBIDDEN_DRIVE_COMMANDS: RegExp[] = [
   /\bnew-partition\b/i,
   /\bchmod\b/i,
   /\bchown\b/i,
-  /\b>\s*\/dev\//i
+  /\bset-partition\b/i,
+  /\bset-disk\b/i,
+  /\bupdate-disk\b/i,
+  /\brepair-volume\b/i,
+  /\brepartition\b/i,
+  /\bdismount-volume\b/i,
+  /\berasedisk\b/i,
+  // Two-word and camelCase forms. `\s*` also catches the PowerShell cmdlet
+  // spellings `apfsDelete` / `apfsCreate` when the space is dropped.
+  /\bapfs\s*delete\b/i,
+  /\bapfs\s*create\b/i,
+  /\berase\s*volume\b/i,
+  /\bformat\s*volume\b/i,
+  /\binitialize\s*volume\b/i,
+  /\bresize\s*volume\b/i,
+  // No leading \b here: `\b>` cannot match " > " because a space before `>` is
+  // not a word boundary, which would have let `echo x > /dev/sda` through.
+  />\s*\/dev\//i
 ]

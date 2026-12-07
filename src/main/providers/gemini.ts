@@ -1,24 +1,56 @@
 import { GoogleGenAI } from '@google/genai'
-import type { ProviderConfig, AiRepairPlan, DiagnosticBundle } from '../../shared/types'
-import { ProviderAdapter, ProviderTestResult } from './types'
+import type { ProviderConfig, AiRepairPlan, DiagnosticBundle, ProviderModelInfo } from '../../shared/types'
+import { ProviderAdapter, ProviderTestResult, ProviderCallOptions } from './types'
+import { classifyProviderError } from './errors'
 import { buildSystemPrompt, buildUserPrompt, buildRepairRetryPrompt } from '../ai/prompt'
 import { parseRepairPlan } from '../ai/parse'
+import { LOCAL_KEY_PLACEHOLDER } from './anthropic'
 
 export class GeminiAdapter implements ProviderAdapter {
   readonly kind = 'gemini'
 
-  async test(config: ProviderConfig, secret: string): Promise<ProviderTestResult> {
-    const start = Date.now()
+  private client(secret: string): GoogleGenAI {
+    return new GoogleGenAI({ apiKey: secret || LOCAL_KEY_PLACEHOLDER })
+  }
+
+  /** Authentication probe via the model list — no model name required. */
+  async test(config: ProviderConfig, secret: string, options?: ProviderCallOptions): Promise<ProviderTestResult> {
+    const startedAt = Date.now()
     try {
-      const ai = new GoogleGenAI({ apiKey: secret })
-      const response = await ai.models.generateContent({
-        model: config.model,
-        contents: 'ping',
-        config: { maxOutputTokens: 16 }
-      })
-      return { ok: true, latencyMs: Date.now() - start, modelEcho: response.text?.slice(0, 50) }
+      const pager = await this.client(secret).models.list({ config: { abortSignal: options?.signal } })
+      const models: ProviderModelInfo[] = (pager.page ?? []).map((model) => ({
+        id: (model.name ?? '').replace(/^models\//, ''),
+        label: model.displayName ?? model.name ?? undefined
+      }))
+      return { ok: true, state: 'connected', latencyMs: Date.now() - startedAt, models }
     } catch (error) {
-      return { ok: false, error: error instanceof Error ? error.message : String(error) }
+      const classified = classifyProviderError(error)
+      if (classified.state === 'provider_unavailable') {
+        try {
+          await this.client(secret).models.generateContent({
+            model: config.model,
+            contents: 'ping',
+            config: { maxOutputTokens: 16, abortSignal: options?.signal }
+          })
+          return { ok: true, state: 'connected', latencyMs: Date.now() - startedAt, models: [] }
+        } catch {
+          // Fall through: the original error is the more informative one.
+        }
+      }
+      return { ok: false, state: classified.state, latencyMs: Date.now() - startedAt, error: classified.message }
+    }
+  }
+
+  /** Best-effort model list. Never throws. */
+  async listModels(config: ProviderConfig, secret: string, options?: ProviderCallOptions): Promise<ProviderModelInfo[]> {
+    try {
+      const pager = await this.client(secret).models.list({ config: { abortSignal: options?.signal } })
+      return (pager.page ?? []).map((model) => ({
+        id: (model.name ?? '').replace(/^models\//, ''),
+        label: model.displayName ?? model.name ?? undefined
+      }))
+    } catch {
+      return []
     }
   }
 
@@ -26,9 +58,9 @@ export class GeminiAdapter implements ProviderAdapter {
     config: ProviderConfig,
     secret: string,
     bundle: DiagnosticBundle,
-    options?: { signal?: AbortSignal }
+    options?: ProviderCallOptions
   ): Promise<AiRepairPlan> {
-    const ai = new GoogleGenAI({ apiKey: secret })
+    const ai = this.client(secret)
     const response = await ai.models.generateContent({
       model: config.model,
       contents: [{ role: 'user', parts: [{ text: buildUserPrompt(bundle) }] }],

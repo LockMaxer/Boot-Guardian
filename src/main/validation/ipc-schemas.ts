@@ -28,13 +28,15 @@ export const providerValidationInputSchema = z.object({
 /** What the renderer sends to persist a validated connection. */
 export const providerConfigInputSchema = z.object({
   id: boundedString(120).optional(),
-  name: boundedString(120),
+  name: z.string().min(1).max(120),
   kind: providerKindSchema,
   baseUrl: z.union([z.string().url().max(1000), z.literal('')]).optional(),
   model: boundedString(200),
   apiKey: boundedString(4000).optional(),
   isLocal: z.boolean().optional(),
   notes: boundedString(2000).optional(),
+  temperature: z.number().min(0).max(2).optional(),
+  maxTokens: z.number().int().min(1).max(200_000).optional(),
   suggestionId: z.enum(suggestionIds).optional(),
   validationToken: boundedString(4096).optional()
 })
@@ -44,7 +46,7 @@ export const detectKeySchema = z.object({
 })
 
 export const providerIdSchema = z.object({
-  id: boundedString(120)
+  id: z.string().min(1).max(120)
 })
 
 export const analyzeSchema = z.object({
@@ -60,9 +62,11 @@ export const runCommandsSchema = z.object({
   allowCritical: z.boolean()
 })
 
-export const auditLimitSchema = z.object({
-  limit: z.number().int().min(1).max(5000).optional()
-})
+export const auditLimitSchema = z
+  .object({
+    limit: z.number().int().min(1).max(5000).optional()
+  })
+  .default({})
 
 export type ProviderValidationInputParsed = z.infer<typeof providerValidationInputSchema>
 export type ProviderConfigInputParsed = z.infer<typeof providerConfigInputSchema>

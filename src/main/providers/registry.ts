@@ -1,5 +1,5 @@
 import type { ProviderConfig, AiRepairPlan, DiagnosticBundle } from '../../shared/types'
-import { ProviderAdapter } from './types'
+import { ProviderAdapter, ProviderCallOptions } from './types'
 import { AnthropicAdapter } from './anthropic'
 import { OpenAiCompatibleAdapter } from './openai'
 import { GeminiAdapter } from './gemini'
@@ -24,13 +24,26 @@ export async function analyzeWithProvider(
   config: ProviderConfig,
   secret: string,
   bundle: DiagnosticBundle,
-  options?: { signal?: AbortSignal }
+  options?: ProviderCallOptions
 ): Promise<AiRepairPlan> {
   const adapter = getAdapter(config.kind)
   return adapter.createRepairPlan(config, secret, bundle, options)
 }
 
-export async function testProvider(config: ProviderConfig, secret: string) {
+export async function testProvider(
+  config: ProviderConfig,
+  secret: string,
+  options?: ProviderCallOptions
+): Promise<Awaited<ReturnType<ProviderAdapter['test']>>> {
   const adapter = getAdapter(config.kind)
-  return adapter.test(config, secret)
+  return adapter.test(config, secret, options)
+}
+
+export async function listProviderModels(
+  config: ProviderConfig,
+  secret: string,
+  options?: ProviderCallOptions
+): Promise<Awaited<ReturnType<ProviderAdapter['listModels']>>> {
+  const adapter = getAdapter(config.kind)
+  return adapter.listModels(config, secret, options)
 }

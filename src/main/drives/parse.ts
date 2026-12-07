@@ -9,54 +9,13 @@ import type {
 
 /* ─────────────────────────────── size parsing ─────────────────────────────── */
 
-const SIZE_UNITS: Record<string, number> = {
-  b: 1,
-  k: 1024,
-  kb: 1024,
-  kib: 1024,
-  m: 1024 ** 2,
-  mb: 1024 ** 2,
-  mib: 1024 ** 2,
-  g: 1024 ** 3,
-  gb: 1024 ** 3,
-  gib: 1024 ** 3,
-  t: 1024 ** 4,
-  tb: 1024 ** 4,
-  tib: 1024 ** 4,
-  p: 1024 ** 5,
-  pb: 1024 ** 5
-}
-
 /**
- * Parses a byte count from either a plain integer, a `lsblk -b` number, or a
- * human string such as `1.5T`, `512M`, `931G`, `976762584K`. Returns 0 for
- * anything unparseable rather than throwing — a collector must never crash on
- * odd vendor output.
+ * Byte-count parsing and formatting live in `shared/format` so the renderer and
+ * every drive collector share exactly one implementation. They are re-exported
+ * here because the collectors (and `drives/index.ts` via `export * from './parse'`)
+ * have always imported these two names from `./parse`.
  */
-export function parseSizeBytes(raw: string | number | null | undefined): number {
-  if (raw === null || raw === undefined) return 0
-  if (typeof raw === 'number') return Number.isFinite(raw) ? Math.max(0, Math.trunc(raw)) : 0
-  const text = raw.trim()
-  if (!text) return 0
-  const plain = Number(text)
-  if (Number.isFinite(plain)) return Math.max(0, Math.trunc(plain))
-  const match = /^([\d.,]+)\s*([a-zA-Z]*)$/.exec(text)
-  if (!match) return 0
-  const value = Number((match[1] as string).replace(/,/g, ''))
-  const unit = (match[2] ?? '').toLowerCase()
-  if (!Number.isFinite(value)) return 0
-  return Math.max(0, Math.trunc(value * (SIZE_UNITS[unit] ?? 1)))
-}
-
-/** Formats a byte count for display: 1.44 TB, 931.5 GB, 0 B. */
-export function formatBytes(bytes: number): string {
-  if (!Number.isFinite(bytes) || bytes <= 0) return '0 B'
-  const units = ['B', 'KB', 'MB', 'GB', 'TB', 'PB']
-  const exponent = Math.min(units.length - 1, Math.floor(Math.log(bytes) / Math.log(1024)))
-  const value = bytes / 1024 ** exponent
-  const digits = exponent === 0 ? 0 : value >= 100 ? 0 : value >= 10 ? 1 : 2
-  return `${value.toFixed(digits)} ${units[exponent]}`
-}
+export { parseSizeBytes, formatBytes } from '../../shared/format'
 
 /* ──────────────────────────── field normalisation ─────────────────────────── */
 
@@ -131,9 +90,13 @@ export function classifyDriveKind(input: {
   if (bus.includes('mmc') || iface === 'sd') return 'sd-card'
   if (!removable && iface !== 'usb' && iface !== 'thunderbolt') return 'internal'
 
-  // USB-attached storage: decide flash vs spinning disk vs SSD.
+  // Externally-attached storage: decide flash vs spinning disk vs SSD.
   if (iface === 'usb' || iface === 'thunderbolt') {
     if (rotational === true) return 'external-hdd'
+    // A Thunderbolt enclosure is an external SSD/HDD bay, not a pendrive: its
+    // size says nothing about whether the media inside is flash. Only USB gets
+    // the size heuristic, where a small non-rotational device really is a stick.
+    if (iface === 'thunderbolt') return 'external-ssd'
     if (rotational === false) {
       // Small non-rotational USB devices are flash drives; larger ones are SSDs.
       return sizeBytes > 0 && sizeBytes <= 512 * 1024 ** 3 ? 'usb-flash' : 'external-ssd'

@@ -122,6 +122,8 @@ export interface ProviderConfigInput {
   apiKey?: string
   isLocal?: boolean
   notes?: string
+  temperature?: number
+  maxTokens?: number
   suggestionId?: string
   /**
    * Proof that this exact (kind, baseUrl, model, key) tuple was validated
@@ -362,6 +364,8 @@ export interface ProviderTestOutcome {
 
 export interface BootGuardianApi {
   getPlatform: () => Promise<PlatformId>
+  /** Absolute path BootGuardian reads and writes settings and logs in. */
+  getDataDir: () => Promise<string>
   collectDiagnostics: () => Promise<DiagnosticBundle>
   listSuggestions: () => Promise<ProviderSuggestion[]>
   detectKey: (apiKey: string) => Promise<ProviderKeyDetection>
