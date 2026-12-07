@@ -1,0 +1,57 @@
+name: Publish Linux prerelease
+
+on:
+  push:
+    branches:
+      - 'release/**'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: linux-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release-linux:
+    name: Verify and publish Linux x86_64 packages
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out release source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run tests
+        run: npm test
+
+      - name: Type-check
+        run: npm run typecheck
+
+      - name: Build Linux packages
+        run: npm run dist:linux
+
+      - name: Create prerelease and upload packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          RELEASE_TAG="${GITHUB_REF_NAME#release/}"
+          gh release create "$RELEASE_TAG" \
+            release/BootGuardian-0.1.0-linux-x86_64.AppImage \
+            release/BootGuardian-0.1.0-linux-amd64.deb \
+            --title "BootGuardian $RELEASE_TAG" \
+            --notes "Early-development prerelease for Linux x86_64.
+
+          Includes read-only system diagnostics, removable-drive inventory, validated AI-provider setup, redacted diagnostic analysis, and approval-gated repair plans.
+
+          This prerelease is supplied as AppImage and Debian package for Linux x86_64 only. Windows/macOS installers are not included because they have not been validated for this release. No API keys are bundled. Code signing and notarization are not configured." \
+            --prerelease \
+            --target "$GITHUB_SHA"
+
