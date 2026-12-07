@@ -215,6 +215,3 @@ Settings and logs use the operating-system application-data directory by default
 ## License
 
 No LICENSE file is currently present in this repository. The previous MIT label has been removed because the repository does not yet include a license granting reuse, modification, or redistribution rights. Add an appropriate LICENSE file before describing the project as MIT-licensed.
-
-
-[executed on device: LinuxMint (07d26072-608d-4638-ab1d-0e014f155998)]
