@@ -1,5 +1,7 @@
 # BootGuardian
 
+[![CI](https://github.com/LockMaxer/Boot-Guardian/actions/workflows/ci.yml/badge.svg)](https://github.com/LockMaxer/Boot-Guardian/actions/workflows/ci.yml)
+
 BootGuardian is a desktop application for investigating boot and startup problems. It combines system diagnostics, read-only removable-drive discovery, AI-assisted repair plans, and explicit user approval for every repair command.
 
 **Targets:** Linux, macOS, and Windows  
@@ -17,6 +19,10 @@ BootGuardian is a desktop application for investigating boot and startup problem
 - **Portable mode:** can run from removable media, with optional data storage beside the application.
 
 Nothing in the repair workflow is approved automatically.
+
+## Continuous integration
+
+Every push to `main` and every pull request runs the verification workflow on Node.js 22 and 24. The workflow installs the lockfile dependencies, runs the complete test suite, checks TypeScript, and builds the Electron application.
 
 ## Quick start
 
