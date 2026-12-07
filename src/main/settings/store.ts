@@ -92,6 +92,27 @@ function toPublic(config: ProviderConfig, hasApiKey: boolean): PublicProviderCon
 }
 
 /** Coerces a persisted record into a valid config, dropping anything malformed. */
+/**
+ * The persisted connection states, as a runtime set.
+ *
+ * `settings.json` is user-writable data, so a value read from it is untrusted
+ * input even though it is typed. Membership is checked before the value is
+ * trusted as a `ProviderConnectionState`.
+ */
+const CONNECTION_STATES: ReadonlySet<string> = new Set<ProviderConnectionState>([
+  'not_configured',
+  'awaiting_validation',
+  'validating',
+  'connected',
+  'invalid_key',
+  'provider_unavailable',
+  'connection_error'
+])
+
+function isConnectionState(value: unknown): value is ProviderConnectionState {
+  return typeof value === 'string' && CONNECTION_STATES.has(value)
+}
+
 function normalize(raw: unknown): ProviderConfig | null {
   if (typeof raw !== 'object' || raw === null) return null
   const record = raw as Record<string, unknown>
@@ -100,8 +121,12 @@ function normalize(raw: unknown): ProviderConfig | null {
   if (kind !== 'anthropic' && kind !== 'openai-compatible' && kind !== 'gemini' && kind !== 'custom-openai-compatible') {
     return null
   }
-  const state: ProviderConnectionState =
-    typeof record.state === 'string' ? (record.state as ProviderConnectionState) : 'not_configured'
+  // A bare cast here would let anything that can write this file (another
+  // process running as the user, a restored backup, an older build) assert
+  // `"state": "connected"` for a connection this process never validated. The
+  // state is what gates analysis, so it is checked against the union on load
+  // and anything unrecognised degrades to `not_configured`.
+  const state: ProviderConnectionState = isConnectionState(record.state) ? record.state : 'not_configured'
   return {
     id,
     name,
@@ -187,13 +212,20 @@ export class ProviderStore {
     const id = input.id ?? randomUUID()
     const previous = this.configs.get(id)
 
-    // A re-supplied key is "unchanged" only when it is byte-identical to the
-    // secret this connection already holds, so a metadata edit cannot smuggle in
-    // a different, unvalidated key.
-    const keyUnchanged =
-      input.apiKey === undefined ||
-      input.apiKey === '' ||
-      (previous !== undefined && (await this.getSecret(id)) === input.apiKey)
+    // Whether this save leaves the stored credential exactly as it was.
+    //
+    // This is deliberately a question about what the *caller supplied*, never a
+    // comparison of plaintexts. An earlier version required the supplied key to
+    // be byte-identical to the resolved secret, which is both redundant (the
+    // validation token is what proves a key was checked) and fragile: when OS
+    // secure storage is unavailable the stored ciphertext cannot be decrypted in
+    // this process, `getSecret` returns `''`, and an empty supplied key then
+    // matched it — reopening the hole this check exists to close.
+    //
+    // So: `undefined` means "no key field was supplied", which is a genuine
+    // metadata edit. Anything else — including `''`, which *clears* the stored
+    // secret — is a change that must carry a fresh validation token.
+    const keyUnchanged = input.apiKey === undefined
     const metadataOnlyEdit =
       previous !== undefined &&
       previous.state === 'connected' &&

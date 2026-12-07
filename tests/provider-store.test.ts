@@ -148,11 +148,28 @@ describe('ProviderStore.save — validation is mandatory', () => {
   })
 
   it('allows a metadata-only edit without a new validation', async () => {
+    // A metadata edit is one that supplies no key field at all — which is what
+    // the wizard does when the user renames a connection without pasting a key
+    // (`...(trimmedKey ? { apiKey } : {})`). Supplying a key, even the same one,
+    // is a credential change and must carry a fresh token.
     const instance = store()
     await instance.save(input())
-    const renamed = await instance.save({ ...input(), name: 'Claude (work)', validationToken: undefined })
+    const { apiKey: _omit, validationToken: _alsoOmit, ...metadata } = input()
+    const renamed = await instance.save({ ...metadata, name: 'Claude (work)' })
     expect(renamed.name).toBe('Claude (work)')
     expect(renamed.state).toBe('connected')
+  })
+
+  it('refuses a save that re-supplies the same key without a token', async () => {
+    // Byte-identical is still a credential change: the token is the only proof
+    // the key was validated, so re-supplying it must be re-proven. (An earlier
+    // version allowed this by comparing plaintexts, which also silently
+    // degraded whenever OS secure storage could not decrypt the stored key.)
+    const instance = store()
+    await instance.save(input())
+    await expect(
+      instance.save({ ...input(), name: 'Claude (work)', validationToken: undefined })
+    ).rejects.toThrow(/validated/i)
   })
 
   it('still refuses a model change without a new validation', async () => {

@@ -202,7 +202,10 @@ export class MacOsDriveCollector implements DriveCollector {
       mountState: normalizeMountState(resolvedMountPoint),
       isBootPartition,
       isEfi,
-      readOnly: false
+      // `ReadOnlyMedia` (the device is write-protected) or `ReadOnlyVolume`
+      // (the filesystem is mounted read-only) — reported rather than hardcoded
+      // false, which would read as "definitely writable".
+      readOnly: readOnlyFlag(pick('ReadOnlyMedia'), pick('ReadOnlyVolume'))
     }
 
     return { partition, indicators: macBootIndicators(partition, content, volumeName) }
@@ -220,6 +223,9 @@ interface RawPartitionEntry {
   FilesystemType?: unknown
   VolumeUUID?: unknown
   PartitionUUID?: unknown
+  /** `diskutil info -plist` read-only keys; absent on read-write media. */
+  ReadOnlyMedia?: unknown
+  ReadOnlyVolume?: unknown
   [key: string]: unknown
 }
 
@@ -292,6 +298,19 @@ function firstNumber(source: Record<string, unknown>, keys: readonly string[]): 
     const value = asNumber(source[key])
     if (value !== undefined) return value
   }
+  return undefined
+}
+
+/**
+ * `true` when either the media or the mounted volume is read-only, `false` when
+ * diskutil positively reported both as writable, and `undefined` when it said
+ * nothing — an unknown flag must not be rendered as "writable".
+ */
+function readOnlyFlag(media: unknown, volume: unknown): boolean | undefined {
+  const mediaRo = optionalBool(media)
+  const volumeRo = optionalBool(volume)
+  if (mediaRo === true || volumeRo === true) return true
+  if (mediaRo === false && volumeRo === false) return false
   return undefined
 }
 
@@ -453,5 +472,3 @@ function parseDfRows(raw: string): DfUsage {
   }
   return usage
 }
-
-[executed on device: LinuxMint (07d26072-608d-4638-ab1d-0e014f155998)]

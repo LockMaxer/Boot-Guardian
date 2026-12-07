@@ -152,9 +152,29 @@ export function registerIpcHandlers(): void {
     const config = await getStore().get(providerId)
     const secret = await getStore().getSecret(providerId)
     if (!secret && !config.isLocal) fail('This provider has no API key. Add one before analysing.')
-    return withTimeout((signal) =>
-      analyzeWithProvider(config, secret, bundle as unknown as DiagnosticBundle, { signal })
-    )
+    // Only a connection whose credentials the provider actually accepted may be
+    // used to spend quota. The renderer checks this too, but it is untrusted
+    // input, so main enforces it independently: analysing with a connection
+    // whose persisted state is `invalid_key` would send a credential the
+    // provider already rejected, to an endpoint that already refused it.
+    //
+    // `bg:test-provider` deliberately has no such gate — re-testing is the
+    // recovery path for exactly those connections, and the state it persists is
+    // derived from the live probe rather than from anything the renderer says.
+    if (config.state !== 'connected') {
+      fail(
+        config.state === 'not_configured'
+          ? 'This connection has not been set up yet.'
+          : `This connection is not usable (${config.state}). Test the connection again before analysing.`
+      )
+    }
+    // Re-run the redactor here rather than trusting the bundle's `redacted`
+    // flag: the bundle crossed an untrusted boundary, so a compromised renderer
+    // could assert `redacted: true` over unredacted data and have the user's
+    // home path, username, hostname or a key sent to the provider verbatim.
+    // Redacting again is idempotent for an already-redacted bundle.
+    const safeBundle = redactBundle(bundle as unknown as DiagnosticBundle)
+    return withTimeout((signal) => analyzeWithProvider(config, secret, safeBundle, { signal }))
   })
 
   /* ───────────────── approved command execution (approval-gated) ─────────── */

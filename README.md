@@ -22,7 +22,7 @@ Cross-platform boot and startup diagnostics with AI-assisted, approval-gated rep
 cd boot-guardian
 npm ci
 npm run dev          # dev mode with hot reload
-npm test             # 341 unit tests
+npm test             # 390 tests across 21 files
 npm run typecheck
 npm run dist:linux   # AppImage + .deb
 npm run dist:win     # NSIS + MSI + portable .exe
@@ -241,6 +241,9 @@ npm run typecheck  # tsc --noEmit
 | `drives-macos.test.ts` | macOS diskutil plist parsing and drive classification |
 | `drives-live-scan.test.ts` | Repeated scans and plug/unplug change detection |
 | `plist.test.ts` | macOS plist parsing and malformed-input handling |
+| `audit.test.ts` | Append-only audit log, permissions, concurrency and newline escaping |
+| `provider-endpoint.test.ts` | Provider endpoint routing and validation-token binding |
+| `security-fixes.test.ts` | Regression coverage for connection gating, key changes and read-only drive flags |
 
 Drive collectors are tested against **fixtures**, not hardware: no test formats, partitions, mounts or writes to a real device, and no test requires a pendrive to be plugged in.
 

@@ -70,6 +70,7 @@ export function ProviderSettings({ providers, onRefresh }: ProviderSettingsProps
   const [models, setModels] = useState<ProviderModelInfo[]>([])
   const [token, setToken] = useState<string | null>(null)
   const [tokenModel, setTokenModel] = useState<string | null>(null)
+  const [tokenBaseUrl, setTokenBaseUrl] = useState<string | null>(null)
   const [lastValidatedModel, setLastValidatedModel] = useState<string | null>(null)
   const [validating, setValidating] = useState(false)
   const [validationError, setValidationError] = useState('')
@@ -146,6 +147,7 @@ export function ProviderSettings({ providers, onRefresh }: ProviderSettingsProps
   const invalidateToken = useCallback((reason: string) => {
     setToken(null)
     setTokenModel(null)
+    setTokenBaseUrl(null)
     setResult(null)
     setState('awaiting_validation')
     setValidationError('')
@@ -168,6 +170,7 @@ export function ProviderSettings({ providers, onRefresh }: ProviderSettingsProps
     setModelsNote('')
     setToken(null)
     setTokenModel(null)
+    setTokenBaseUrl(null)
     setLastValidatedModel(null)
     setValidationError('')
     setSaveError('')
@@ -184,6 +187,7 @@ export function ProviderSettings({ providers, onRefresh }: ProviderSettingsProps
     setModels([])
     setToken(null)
     setTokenModel(null)
+    setTokenBaseUrl(null)
     setLastValidatedModel(null)
     setValidationError('')
     setSaveError('')
@@ -253,6 +257,7 @@ export function ProviderSettings({ providers, onRefresh }: ProviderSettingsProps
             setModel(first.id)
             setToken(null)
             setTokenModel(null)
+            setTokenBaseUrl(null)
             setLastValidatedModel(trimmedModel || null)
             setTokenNotice(
               `The endpoint did not list "${trimmedModel || 'the default model'}". Selection defaulted to "${first.id}" — validate again to save this connection.`
@@ -261,8 +266,13 @@ export function ProviderSettings({ providers, onRefresh }: ProviderSettingsProps
           }
         }
         setToken(res.validationToken)
-        setTokenModel(trimmedModel)
-        setLastValidatedModel(trimmedModel)
+        // Record the values main says it checked, not the values in the form:
+        // a blank model is validated against the suggestion's default, and a
+        // blank base URL against the suggestion's endpoint, so the typed value
+        // and the validated value legitimately differ.
+        setTokenModel(res.validatedModel ?? trimmedModel)
+        setTokenBaseUrl(res.validatedBaseUrl ?? trimmedBaseUrl)
+        setLastValidatedModel(res.validatedModel ?? trimmedModel)
         setModelsNote(
           res.models.length === 0
             ? 'The endpoint did not expose a model list, so the default model name is used as entered.'
@@ -271,6 +281,7 @@ export function ProviderSettings({ providers, onRefresh }: ProviderSettingsProps
       } else {
         setToken(null)
         setTokenModel(null)
+        setTokenBaseUrl(null)
       }
     } catch (error) {
       // validateProvider is documented never to throw; a throw here means the
@@ -280,6 +291,7 @@ export function ProviderSettings({ providers, onRefresh }: ProviderSettingsProps
       setValidationError(messageOf(error))
       setToken(null)
       setTokenModel(null)
+      setTokenBaseUrl(null)
     } finally {
       setValidating(false)
     }
@@ -380,8 +392,14 @@ export function ProviderSettings({ providers, onRefresh }: ProviderSettingsProps
     [detection, suggestions]
   )
 
+  // The token is bound to the exact (kind, baseUrl, model) tuple main checked,
+  // so Save is enabled only while the form still holds those values. Comparing
+  // against the echoed `validatedModel`/`validatedBaseUrl` rather than against
+  // the raw form fields is what keeps the button honest when the user left a
+  // field blank and main validated the suggestion's default.
   const tokenMatchesModel = token !== null && tokenModel === trimmedModel
-  const canSave = tokenMatchesModel && !saving && state === 'connected'
+  const tokenMatchesBaseUrl = token !== null && tokenBaseUrl === trimmedBaseUrl
+  const canSave = tokenMatchesModel && tokenMatchesBaseUrl && !saving && state === 'connected'
 
   return (
     <div className="providers-page">

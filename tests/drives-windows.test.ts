@@ -286,5 +286,3 @@ describe('WindowsDriveCollector — failure modes', () => {
     expect(errors).toHaveLength(3)
   })
 })
-
-[executed on device: LinuxMint (07d26072-608d-4638-ab1d-0e014f155998)]

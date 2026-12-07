@@ -227,6 +227,7 @@ export interface LsblkNode {
   serial?: string | null
   rev?: string | null
   rm?: boolean | string | number
+  ro?: boolean | string | number
   rota?: boolean | string | number
   'log-sec'?: number | string
   'phy-sec'?: number | string

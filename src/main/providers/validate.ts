@@ -137,6 +137,10 @@ export async function validateConnection(input: ProviderValidationInput): Promis
       latencyMs: probe.latencyMs ?? Date.now() - startedAt,
       models,
       validationToken,
+      // Echo what was really checked, so the renderer can gate its Save button
+      // on the validated tuple instead of on whatever the user last typed.
+      validatedModel: config.model,
+      validatedBaseUrl: config.baseUrl,
       ...reporting
     }
   } catch (error) {

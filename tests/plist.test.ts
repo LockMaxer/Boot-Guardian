@@ -233,5 +233,3 @@ describe('parsePlist — robustness', () => {
     expect(partitions[0]).toEqual({ DeviceIdentifier: 'disk4s1', Size: 8_000_000_000, Content: 'DOS_FAT_32' })
   })
 })
-
-[executed on device: LinuxMint (07d26072-608d-4638-ab1d-0e014f155998)]

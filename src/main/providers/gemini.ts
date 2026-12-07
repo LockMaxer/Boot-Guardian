@@ -9,15 +9,30 @@ import { LOCAL_KEY_PLACEHOLDER } from './anthropic'
 export class GeminiAdapter implements ProviderAdapter {
   readonly kind = 'gemini'
 
-  private client(secret: string): GoogleGenAI {
-    return new GoogleGenAI({ apiKey: secret || LOCAL_KEY_PLACEHOLDER })
+  /**
+   * SDK client carrying the validated base URL.
+   *
+   * `validate.ts` binds the validation token to `config.baseUrl`, so the
+   * endpoint contacted here must be the one the user chose. Without this the
+   * key always went to `generativelanguage.googleapis.com`, and the token's
+   * endpoint binding was inert for this kind.
+   *
+   * `undefined` is passed through so the SDK default (and its
+   * `GEMINI_NEXT_GEN_API_BASE_URL` override) still applies when the connection
+   * has no explicit base URL.
+   */
+  private client(config: ProviderConfig, secret: string): GoogleGenAI {
+    return new GoogleGenAI({
+      apiKey: secret || LOCAL_KEY_PLACEHOLDER,
+      httpOptions: config.baseUrl ? { baseUrl: config.baseUrl } : undefined
+    })
   }
 
   /** Authentication probe via the model list — no model name required. */
   async test(config: ProviderConfig, secret: string, options?: ProviderCallOptions): Promise<ProviderTestResult> {
     const startedAt = Date.now()
     try {
-      const pager = await this.client(secret).models.list({ config: { abortSignal: options?.signal } })
+      const pager = await this.client(config, secret).models.list({ config: { abortSignal: options?.signal } })
       const models: ProviderModelInfo[] = (pager.page ?? []).map((model) => ({
         id: (model.name ?? '').replace(/^models\//, ''),
         label: model.displayName ?? model.name ?? undefined
@@ -27,7 +42,7 @@ export class GeminiAdapter implements ProviderAdapter {
       const classified = classifyProviderError(error)
       if (classified.state === 'provider_unavailable') {
         try {
-          await this.client(secret).models.generateContent({
+          await this.client(config, secret).models.generateContent({
             model: config.model,
             contents: 'ping',
             config: { maxOutputTokens: 16, abortSignal: options?.signal }
@@ -44,7 +59,7 @@ export class GeminiAdapter implements ProviderAdapter {
   /** Best-effort model list. Never throws. */
   async listModels(config: ProviderConfig, secret: string, options?: ProviderCallOptions): Promise<ProviderModelInfo[]> {
     try {
-      const pager = await this.client(secret).models.list({ config: { abortSignal: options?.signal } })
+      const pager = await this.client(config, secret).models.list({ config: { abortSignal: options?.signal } })
       return (pager.page ?? []).map((model) => ({
         id: (model.name ?? '').replace(/^models\//, ''),
         label: model.displayName ?? model.name ?? undefined
@@ -60,7 +75,7 @@ export class GeminiAdapter implements ProviderAdapter {
     bundle: DiagnosticBundle,
     options?: ProviderCallOptions
   ): Promise<AiRepairPlan> {
-    const ai = this.client(secret)
+    const ai = this.client(config, secret)
     const response = await ai.models.generateContent({
       model: config.model,
       contents: [{ role: 'user', parts: [{ text: buildUserPrompt(bundle) }] }],

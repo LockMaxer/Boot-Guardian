@@ -148,17 +148,96 @@ describe('runCommandsSchema', () => {
 })
 
 describe('analyzeSchema', () => {
-  it('accepts a provider id and a bundle object', () => {
-    const parsed = analyzeSchema.parse({ providerId: 'anthropic', bundle: { platform: 'linux' } })
+  const validBundle = {
+    schemaVersion: 1,
+    collectedAt: '2026-12-07T00:00:00.000Z',
+    platform: 'linux',
+    arch: 'x64',
+    osRelease: '6.8.0',
+    hostname: 'host',
+    username: 'user',
+    homedir: '/home/user',
+    redacted: true,
+    sections: [],
+    summary: { bootLoaderHint: 'grub' }
+  }
+
+  it('accepts a provider id and a complete bundle', () => {
+    const parsed = analyzeSchema.parse({ providerId: 'anthropic', bundle: validBundle })
     expect(parsed.providerId).toBe('anthropic')
+    expect(parsed.bundle.redacted).toBe(true)
+  })
+
+  it('accepts a bundle with populated sections', () => {
+    const parsed = analyzeSchema.parse({
+      providerId: 'anthropic',
+      bundle: {
+        ...validBundle,
+        sections: [
+          {
+            name: 'lsblk',
+            platform: 'linux',
+            readOnly: true,
+            captures: [{ command: 'lsblk', stdout: 'ok', stderr: '', exitCode: 0, timedOut: false, durationMs: 1 }],
+            notes: ['a note']
+          }
+        ]
+      }
+    })
+    expect(parsed.bundle.sections).toHaveLength(1)
+  })
+
+  it('rejects a bundle that is not the produced shape', () => {
+    // The bundle crosses an untrusted boundary and is stringified into the
+    // outbound prompt, so an arbitrary object must not pass.
+    expect(() => analyzeSchema.parse({ providerId: 'anthropic', bundle: { platform: 'linux' } })).toThrow()
+    expect(() => analyzeSchema.parse({ providerId: 'anthropic', bundle: {} })).toThrow()
   })
 
   it('rejects a non-object bundle', () => {
     expect(() => analyzeSchema.parse({ providerId: 'anthropic', bundle: 'nope' })).toThrow()
   })
 
+  it('rejects a bundle claiming a schema version main never produced', () => {
+    expect(() => analyzeSchema.parse({ providerId: 'anthropic', bundle: { ...validBundle, schemaVersion: 2 } })).toThrow()
+  })
+
+  it('rejects a section that does not declare itself read-only', () => {
+    // `readOnly: true` is the collector contract; anything else means the
+    // section was not produced by our own diagnostics path.
+    expect(() =>
+      analyzeSchema.parse({
+        providerId: 'anthropic',
+        bundle: { ...validBundle, sections: [{ name: 'x', platform: 'linux', readOnly: false, captures: [] }] }
+      })
+    ).toThrow()
+  })
+
+  it('rejects unknown top-level bundle fields', () => {
+    expect(() =>
+      analyzeSchema.parse({ providerId: 'anthropic', bundle: { ...validBundle, surprise: 'payload' } })
+    ).toThrow()
+  })
+
+  it('rejects an unbounded bundle', () => {
+    // A compromised renderer could otherwise attach a huge object and spend the
+    // user's tokens on it.
+    expect(() =>
+      analyzeSchema.parse({
+        providerId: 'anthropic',
+        bundle: { ...validBundle, sections: Array.from({ length: 51 }, () => ({ name: 'x', platform: 'linux', readOnly: true, captures: [] })) }
+      })
+    ).toThrow()
+    expect(() =>
+      analyzeSchema.parse({
+        providerId: 'anthropic',
+        bundle: { ...validBundle, summary: { bootLoaderHint: 'x'.repeat(2001) } }
+      })
+    ).toThrow()
+  })
+
   it('rejects a missing provider id', () => {
-    expect(() => analyzeSchema.parse({ bundle: {} })).toThrow()
+    expect(() => analyzeSchema.parse({ bundle: validBundle })).toThrow()
   })
 })
 

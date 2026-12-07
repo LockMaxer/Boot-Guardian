@@ -11,12 +11,11 @@ import type { BootGuardianApi, PortableStatus } from '../../shared/types'
  *  2. **Storing** data on removable media — strictly opt-in via an environment
  *     variable or a marker file next to the executable.
  *
- * `getDataDir` is exposed by the preload bridge but is not yet part of the
- * `BootGuardianApi` type contract, so it is reached through a narrow local
- * widening rather than an `any` cast.
+ * `getDataDir` is part of the `BootGuardianApi` contract, so it is called
+ * straight off the frozen preload allowlist. A local widening of that type here
+ * would be the one call site that bypassed the single typed surface, and it
+ * would keep compiling after the method was removed from the preload.
  */
-
-type ApiWithDataDir = BootGuardianApi & { getDataDir: () => Promise<string> }
 
 function messageOf(error: unknown): string {
   if (error instanceof Error && error.message) return error.message
@@ -24,7 +23,7 @@ function messageOf(error: unknown): string {
 }
 
 function readDataDir(): Promise<string> {
-  return (window.bootguardian as ApiWithDataDir).getDataDir()
+  return window.bootguardian.getDataDir()
 }
 
 export function PortableView() {

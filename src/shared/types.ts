@@ -170,6 +170,15 @@ export interface ProviderValidationResult {
   models: ProviderModelInfo[]
   /** Present only on success; needed to save the connection. */
   validationToken?: string
+  /**
+   * The model that was actually validated. Echoed by the main process because
+   * the renderer's own field may hold something else — a blank model is
+   * validated against the suggestion's default, so "what the user typed" and
+   * "what was checked" are not the same value.
+   */
+  validatedModel?: string
+  /** The base URL that was actually validated, for the same reason. */
+  validatedBaseUrl?: string
   /** Safe, human-readable failure text. Never contains the key. */
   error?: string
   reason?: string
@@ -301,7 +310,12 @@ export interface DrivePartition {
   mountState: MountState
   isBootPartition: boolean
   isEfi: boolean
-  readOnly: boolean
+  /**
+   * True when the partition is write-protected. Optional because "unknown" is
+   * a real third state: a collector that could not determine it must not report
+   * `false`, which would read as "definitely writable".
+   */
+  readOnly?: boolean
 }
 
 export interface ExternalDrive {

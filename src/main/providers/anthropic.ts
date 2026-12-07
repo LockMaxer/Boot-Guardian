@@ -15,6 +15,27 @@ function requestOptions(options?: ProviderCallOptions): { signal?: AbortSignal }
   return options?.signal ? { signal: options.signal } : {}
 }
 
+/**
+ * SDK client options carrying the validated base URL.
+ *
+ * The base URL is not cosmetic: `validate.ts` binds the validation token to
+ * `config.baseUrl`, so the endpoint the client actually talks to must be the
+ * one the user chose. Leaving it unset silently sent the key to
+ * `api.anthropic.com` even when the user had pointed the connection at their
+ * own gateway, and made the token's endpoint binding inert for this kind.
+ *
+ * `undefined` is passed through so the SDK's own default (and its
+ * `ANTHROPIC_BASE_URL` environment override) still applies when the connection
+ * has no explicit base URL.
+ */
+function clientOptions(config: ProviderConfig, secret: string): { apiKey: string; baseURL?: string; maxRetries: number } {
+  return {
+    apiKey: secret || LOCAL_KEY_PLACEHOLDER,
+    baseURL: config.baseUrl,
+    maxRetries: 1
+  }
+}
+
 export class AnthropicAdapter implements ProviderAdapter {
   readonly kind = 'anthropic'
 
@@ -25,9 +46,8 @@ export class AnthropicAdapter implements ProviderAdapter {
    */
   async test(config: ProviderConfig, secret: string, options?: ProviderCallOptions): Promise<ProviderTestResult> {
     const startedAt = Date.now()
-    const apiKey = secret || LOCAL_KEY_PLACEHOLDER
     try {
-      const client = new Anthropic({ apiKey, maxRetries: 1 })
+      const client = new Anthropic(clientOptions(config, secret))
       const page = await client.models.list({}, requestOptions(options))
       const models = (page.data ?? []).map((model) => ({ id: model.id, label: model.display_name ?? model.id }))
       return { ok: true, state: 'connected', latencyMs: Date.now() - startedAt, models }
@@ -37,7 +57,7 @@ export class AnthropicAdapter implements ProviderAdapter {
         // Some gateways expose /messages but not /v1/models. Try a one-token
         // completion so a working endpoint is not reported as unavailable.
         try {
-          const client = new Anthropic({ apiKey, maxRetries: 1 })
+          const client = new Anthropic(clientOptions(config, secret))
           await client.messages.create(
             { model: config.model, max_tokens: 16, messages: [{ role: 'user', content: 'ping' }] },
             requestOptions(options)
@@ -54,7 +74,7 @@ export class AnthropicAdapter implements ProviderAdapter {
   /** Best-effort model list. Never throws: an unavailable list must not block a save. */
   async listModels(config: ProviderConfig, secret: string, options?: ProviderCallOptions): Promise<ProviderModelInfo[]> {
     try {
-      const client = new Anthropic({ apiKey: secret || LOCAL_KEY_PLACEHOLDER, maxRetries: 1 })
+      const client = new Anthropic(clientOptions(config, secret))
       const page = await client.models.list({}, requestOptions(options))
       return (page.data ?? []).map((model) => ({ id: model.id, label: model.display_name ?? model.id }))
     } catch {
@@ -68,7 +88,7 @@ export class AnthropicAdapter implements ProviderAdapter {
     bundle: DiagnosticBundle,
     options?: ProviderCallOptions
   ): Promise<AiRepairPlan> {
-    const client = new Anthropic({ apiKey: secret || LOCAL_KEY_PLACEHOLDER, maxRetries: 2 })
+    const client = new Anthropic({ ...clientOptions(config, secret), maxRetries: 2 })
     const requestOptionsWithSignal = requestOptions(options)
     const response = await client.messages.create(
       {

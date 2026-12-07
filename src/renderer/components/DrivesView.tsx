@@ -140,9 +140,12 @@ function PartitionRows({ partitions }: { partitions: DrivePartition[] }) {
                   {partition.isEfi && <span className="badge badge-strong">EFI</span>}
                   {partition.isBootPartition && <span className="badge badge-strong">boot</span>}
                   {partition.readOnly && <span className="badge">read-only</span>}
-                  {!partition.isEfi && !partition.isBootPartition && !partition.readOnly && (
-                    <span className="muted-note">—</span>
-                  )}
+                  {/* Only a partition the collector positively reported as
+                      writable gets a dash; an unknown flag shows nothing rather
+                      than implying the partition is safe to write to. */}
+                  {partition.readOnly === false &&
+                    !partition.isEfi &&
+                    !partition.isBootPartition && <span className="muted-note">—</span>}
                 </span>
               </td>
             </tr>

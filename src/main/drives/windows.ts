@@ -43,7 +43,7 @@ const POWERSHELL_SCRIPT = [
   "$ErrorActionPreference='Stop'",
   '$out=@{AllDisks=@();AllPartitions=@();AllVolumes=@();DiskDrives=@();Errors=@();DisksOk=$false;PartitionsOk=$false;VolumesOk=$false;DiskDrivesOk=$false}',
   "try { $out['AllDisks'] = @(Get-Disk | Select-Object Number,FriendlyName,SerialNumber,BusType,Size,IsBoot,IsSystem,PartitionStyle,HealthStatus,OperationalStatus); $out['DisksOk'] = $true } catch { $out['AllDisks'] = @(); $out['DisksOk'] = $false; $out['Errors'] += ,$_.Exception.Message }",
-  "try { $out['AllPartitions'] = @(Get-Partition | Select-Object DiskNumber,PartitionNumber,DriveLetter,Type,Size,IsBoot,IsActive,Offset,Guid); $out['PartitionsOk'] = $true } catch { $out['AllPartitions'] = @(); $out['PartitionsOk'] = $false; $out['Errors'] += ,$_.Exception.Message }",
+  "try { $out['AllPartitions'] = @(Get-Partition | Select-Object DiskNumber,PartitionNumber,DriveLetter,Type,Size,IsBoot,IsActive,IsReadOnly,Offset,Guid); $out['PartitionsOk'] = $true } catch { $out['AllPartitions'] = @(); $out['PartitionsOk'] = $false; $out['Errors'] += ,$_.Exception.Message }",
   "try { $out['AllVolumes'] = @(Get-Volume | Select-Object DriveLetter,FileSystemLabel,FileSystem,Size,SizeRemaining,DriveType); $out['VolumesOk'] = $true } catch { $out['AllVolumes'] = @(); $out['VolumesOk'] = $false; $out['Errors'] += ,$_.Exception.Message }",
   "try { $out['DiskDrives'] = @(Get-CimInstance Win32_DiskDrive | Select-Object Model,InterfaceType,Size,SerialNumber,MediaType,PNPDeviceID,Index); $out['DiskDrivesOk'] = $true } catch { $out['DiskDrives'] = @(); $out['DiskDrivesOk'] = $false; $out['Errors'] += ,$_.Exception.Message }",
   '$out | ConvertTo-Json -Depth 5 -Compress'
@@ -72,6 +72,7 @@ interface RawPartition {
   Size?: number | string | null
   IsBoot?: boolean | null
   IsActive?: boolean | null
+  IsReadOnly?: boolean | null
   Offset?: number | string | null
   Guid?: string | null
 }
@@ -450,7 +451,10 @@ export class WindowsDriveCollector implements DriveCollector {
       mountState: normalizeMountState(mountPoint),
       isBootPartition,
       isEfi,
-      readOnly: false
+      // MSFT_Partition.IsReadOnly — a write-protected partition is reported as
+      // such rather than as writable, which is the one thing a user might act
+      // on from this page. Absent on older builds, hence optional.
+      readOnly: asBool(partition.IsReadOnly)
     }
 
     const indicators = deriveBootIndicators({
@@ -466,5 +470,3 @@ export class WindowsDriveCollector implements DriveCollector {
     return { partition: built, indicators }
   }
 }
-
-[executed on device: LinuxMint (07d26072-608d-4638-ab1d-0e014f155998)]

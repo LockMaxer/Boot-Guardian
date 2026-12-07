@@ -125,5 +125,3 @@ describe('live drive scan (this host)', () => {
     expect(Date.now() - started).toBeLessThan(60_000)
   })
 })
-
-[executed on device: LinuxMint (07d26072-608d-4638-ab1d-0e014f155998)]

@@ -49,11 +49,50 @@ export const providerIdSchema = z.object({
   id: z.string().min(1).max(120)
 })
 
+/**
+ * The diagnostic bundle, validated at the IPC boundary.
+ *
+ * The bundle is produced by our own redactor, but it still crosses an
+ * untrusted boundary: a compromised renderer controls both its content and its
+ * size, and the whole thing is stringified into the outbound prompt. Accepting
+ * an untyped record meant an untrusted renderer could (a) assert
+ * `redacted: true` over unredacted data, (b) claim a `schemaVersion` main never
+ * produced, and (c) attach an unbounded object and spend the user's tokens on
+ * it. So the shape is checked here, and the redaction flag is not taken on
+ * trust — see `ipc.ts`, which re-runs the redactor over the sections.
+ */
+const diagnosticSectionSchema = z.object({
+  name: boundedString(200),
+  platform: z.enum(['linux', 'darwin', 'win32', 'all']),
+  readOnly: z.literal(true),
+  captures: z.array(z.unknown()).max(200),
+  files: z.record(boundedString(400), boundedString(200_000)).optional(),
+  notes: z.array(boundedString(4000)).max(100).optional()
+})
+
+export const diagnosticBundleSchema = z
+  .object({
+    schemaVersion: z.literal(1),
+    collectedAt: boundedString(64),
+    platform: z.enum(['linux', 'darwin', 'win32']),
+    arch: boundedString(64),
+    osRelease: boundedString(200),
+    hostname: boundedString(200),
+    username: boundedString(200),
+    homedir: boundedString(1000),
+    redacted: z.boolean(),
+    sections: z.array(diagnosticSectionSchema).max(50),
+    summary: z.object({
+      bootLoaderHint: boundedString(2000),
+      failedServices: z.array(boundedString(500)).max(100).optional(),
+      recentErrors: z.array(boundedString(2000)).max(100).optional()
+    })
+  })
+  .strict()
+
 export const analyzeSchema = z.object({
   providerId: boundedString(120),
-  // The bundle is produced by our own redactor, but it still crosses an
-  // untrusted boundary, so it is checked as a plain object of bounded size.
-  bundle: z.record(z.string(), z.unknown())
+  bundle: diagnosticBundleSchema
 })
 
 export const runCommandsSchema = z.object({

@@ -30,6 +30,7 @@ const LSBLK_COLUMNS = [
   'MODEL',
   'SERIAL',
   'RM',
+  'RO',
   'ROTA',
   'LOG-SEC',
   'PHY-SEC',
@@ -268,7 +269,11 @@ export class LinuxDriveCollector implements DriveCollector {
       mountState: normalizeMountState(mountPoint),
       isBootPartition: (node.parttype ?? '').toLowerCase() === 'c12a7328-f81f-11d2-ba4b-00a0c93ec93b' && mountPoint === '/boot/efi',
       isEfi,
-      readOnly: false
+      // lsblk reports the kernel's own read-only flag per device. It was
+      // hardcoded false, so a write-protected partition (or one mounted `ro`)
+      // showed no read-only badge and the Flags column said nothing — the one
+      // thing a user might act on from this page.
+      readOnly: node.ro !== undefined ? toBool(node.ro) : undefined
     }
 
     return partition
@@ -293,5 +298,3 @@ export class LinuxDriveCollector implements DriveCollector {
     return [...new Set(indicators)]
   }
 }
-
-[executed on device: LinuxMint (07d26072-608d-4638-ab1d-0e014f155998)]
