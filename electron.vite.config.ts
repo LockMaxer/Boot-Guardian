@@ -25,6 +25,9 @@ export default defineConfig({
   },
   renderer: {
     root: 'src/renderer',
+    // The strict renderer CSP blocks Vite's inline React Fast Refresh preamble.
+    // Disable dev HMR so the normal renderer entry loads without weakening CSP.
+    server: { hmr: false },
     build: {
       outDir: 'dist/renderer',
       // Every asset is emitted as its own file. Vite's default inlines anything
@@ -36,3 +39,4 @@ export default defineConfig({
     plugins: [react()]
   }
 })
+

@@ -241,6 +241,96 @@ describe('analyzeSchema', () => {
   })
 })
 
+/**
+ * The two findings below are regressions this schema itself introduced.
+ *
+ * `captures: z.array(z.unknown())` satisfied the count bound while admitting
+ * values `redactBundle` cannot handle: it calls `redactText(capture.stdout, …)`,
+ * which does `text.split(homedir)`. A non-string `stdout` therefore threw a
+ * `TypeError` inside the main process on a payload the schema had accepted.
+ * It failed closed — before any network call — but a schema that accepts a
+ * value its own consumer crashes on is a broken contract, not a safe one.
+ */
+describe('analyzeSchema — captures are typed to what the redactor consumes', () => {
+  const validBundle = {
+    schemaVersion: 1,
+    collectedAt: '2026-12-07T00:00:00.000Z',
+    platform: 'linux',
+    arch: 'x64',
+    osRelease: '6.8.0',
+    hostname: 'host',
+    username: 'user',
+    homedir: '/home/user',
+    redacted: true,
+    sections: [],
+    summary: { bootLoaderHint: 'grub' }
+  }
+
+  const sectionWith = (capture: unknown) => ({
+    providerId: 'anthropic',
+    bundle: {
+      ...validBundle,
+      sections: [{ name: 'lsblk', platform: 'linux', readOnly: true, captures: [capture] }]
+    }
+  })
+
+  it('accepts a real capture exactly as exec.ts produces it', () => {
+    const parsed = analyzeSchema.parse(
+      sectionWith({ command: 'lsblk', stdout: 'ok', stderr: '', exitCode: 0, timedOut: false, durationMs: 12 })
+    )
+    expect(parsed.bundle.sections[0]?.captures[0]?.stdout).toBe('ok')
+  })
+
+  it('accepts a capture with a null exit code', () => {
+    // `spawn` errors and timeouts both resolve with `exitCode: null`.
+    expect(() =>
+      analyzeSchema.parse(sectionWith({ command: 'x', stdout: '', stderr: 'err', exitCode: null, timedOut: true, durationMs: 0 }))
+    ).not.toThrow()
+  })
+
+  it.each([
+    ['a non-string stdout', { command: 'x', stdout: 42, stderr: '', exitCode: 0, timedOut: false, durationMs: 1 }],
+    ['a non-string stderr', { command: 'x', stdout: '', stderr: { a: 1 }, exitCode: 0, timedOut: false, durationMs: 1 }],
+    ['a null stdout', { command: 'x', stdout: null, stderr: '', exitCode: 0, timedOut: false, durationMs: 1 }],
+    ['an array stdout', { command: 'x', stdout: ['a'], stderr: '', exitCode: 0, timedOut: false, durationMs: 1 }]
+  ])('rejects %s — redactText would throw on it', (_label, capture) => {
+    expect(() => analyzeSchema.parse(sectionWith(capture))).toThrow()
+  })
+
+  it('rejects a capture missing a field the redactor reads', () => {
+    expect(() => analyzeSchema.parse(sectionWith({ command: 'x', stdout: 'ok', exitCode: 0, timedOut: false, durationMs: 1 }))).toThrow()
+  })
+
+  it('rejects a capture carrying an unknown extra field', () => {
+    // Extra keys pass through the boundary and are stringified into the prompt.
+    expect(() =>
+      analyzeSchema.parse(
+        sectionWith({ command: 'x', stdout: 'ok', stderr: '', exitCode: 0, timedOut: false, durationMs: 1, extra: 'x'.repeat(10_000) })
+      )
+    ).toThrow()
+  })
+
+  it('bounds a capture payload, not just the number of captures', () => {
+    // The count bound alone left the field that dominates a bundle's size
+    // unbounded, so the protection above did not actually cover it.
+    expect(() =>
+      analyzeSchema.parse(
+        sectionWith({ command: 'x', stdout: 'x'.repeat(600_001), stderr: '', exitCode: 0, timedOut: false, durationMs: 1 })
+      )
+    ).toThrow()
+  })
+
+  it('still accepts a capture at the size the executor can actually produce', () => {
+    // exec.ts caps a stream at MAX_OUTPUT_CHARS (512 KiB) plus a truncation
+    // notice, so a legitimate capture must keep passing.
+    const capped = 'x'.repeat(512 * 1024) + '\n...[output truncated by BootGuardian]'
+    expect(capped.length).toBeLessThan(600_000)
+    expect(() =>
+      analyzeSchema.parse(sectionWith({ command: 'x', stdout: capped, stderr: capped, exitCode: 0, timedOut: false, durationMs: 1 }))
+    ).not.toThrow()
+  })
+})
+
 describe('auditLimitSchema', () => {
   it('accepts an omitted limit', () => {
     expect(auditLimitSchema.parse(undefined).limit).toBeUndefined()
@@ -257,3 +347,4 @@ describe('auditLimitSchema', () => {
     expect(() => auditLimitSchema.parse({ limit: 10_000 })).toThrow()
   })
 })
+

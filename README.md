@@ -46,7 +46,7 @@ npm run typecheck
 npm run build
 ~~~
 
-The current default-branch test suite contains **407 tests across 22 files**. Drive-discovery tests use fixtures; they do not require a physical USB drive and do not modify real storage devices.
+The current default-branch test suite contains **419 tests across 23 files**. Drive-discovery tests use fixtures; they do not require a physical USB drive and do not modify real storage devices.
 
 ## AI providers
 
@@ -144,7 +144,7 @@ See [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) for source links and usage 
 
 ## Test suite
 
-The current default-branch suite passes **407 tests across 22 files**. The CI workflow runs this suite on Node.js 22 and 24, then performs TypeScript validation and a production build.
+The current default-branch suite passes **419 tests across 23 files**. The CI workflow runs this suite on Node.js 22 and 24, then performs TypeScript validation and a production build.
 
 Run the checks locally:
 
@@ -198,3 +198,4 @@ Settings and logs use the operating-system application-data directory by default
 ## License
 
 No LICENSE file is currently present in this repository. The previous MIT label has been removed because the repository does not yet include a license granting reuse, modification, or redistribution rights. Add an appropriate LICENSE file before describing the project as MIT-licensed.
+

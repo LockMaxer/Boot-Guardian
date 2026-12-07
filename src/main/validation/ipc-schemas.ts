@@ -61,11 +61,38 @@ export const providerIdSchema = z.object({
  * it. So the shape is checked here, and the redaction flag is not taken on
  * trust — see `ipc.ts`, which re-runs the redactor over the sections.
  */
+/**
+ * One captured command result.
+ *
+ * This mirrors `CommandCapture` field for field, and the match is the point.
+ * `redactBundle` calls `redactText(capture.stdout, …)`, which does
+ * `text.split(homedir)` — so an untyped array let a non-string `stdout` through
+ * and the main process threw a `TypeError` before any network call. Typing the
+ * fields closes that hole: the schema can no longer admit a value the redactor
+ * cannot handle.
+ *
+ * Every text field is bounded too. Bounding only the *count* of captures left
+ * the payload that actually dominates a bundle's size unbounded, so the
+ * "unbounded object" protection described above did not cover it. `exec.ts`
+ * caps a single stream at 512 KiB (`MAX_OUTPUT_CHARS`) plus a truncation
+ * notice, which is where these ceilings come from.
+ */
+const commandCaptureSchema = z
+  .object({
+    command: boundedString(4000),
+    stdout: boundedString(600_000),
+    stderr: boundedString(600_000),
+    exitCode: z.number().int().nullable(),
+    timedOut: z.boolean(),
+    durationMs: z.number().min(0).max(86_400_000)
+  })
+  .strict()
+
 const diagnosticSectionSchema = z.object({
   name: boundedString(200),
   platform: z.enum(['linux', 'darwin', 'win32', 'all']),
   readOnly: z.literal(true),
-  captures: z.array(z.unknown()).max(200),
+  captures: z.array(commandCaptureSchema).max(200),
   files: z.record(boundedString(400), boundedString(200_000)).optional(),
   notes: z.array(boundedString(4000)).max(100).optional()
 })
@@ -109,3 +136,4 @@ export const auditLimitSchema = z
 
 export type ProviderValidationInputParsed = z.infer<typeof providerValidationInputSchema>
 export type ProviderConfigInputParsed = z.infer<typeof providerConfigInputSchema>
+
