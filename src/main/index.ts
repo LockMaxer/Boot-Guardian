@@ -1,5 +1,5 @@
 import { app, BrowserWindow, shell } from 'electron'
-import { existsSync } from 'node:fs'
+import { existsSync, readdirSync } from 'node:fs'
 import { mkdir } from 'node:fs/promises'
 import path from 'node:path'
 import { registerIpcHandlers } from './ipc'
@@ -34,9 +34,20 @@ const CSP = [
 function windowIcon(): string | undefined {
   // Packaged builds get their icon from electron-builder (`linux.icon` /
   // `win.icon` in package.json). This is a best-effort window icon for the
-  // unpacked case; a hashed asset name simply means "no icon here".
-  const candidate = path.join(__dirname, '../renderer/assets/bootguardian/icon.png')
-  return existsSync(candidate) ? candidate : undefined
+  // unpacked case.
+  //
+  // Vite content-hashes emitted assets (`icon-a1b2c3d4.png`), so the source
+  // filename is never what lands on disk; resolve the hashed name instead of
+  // probing a path that cannot exist.
+  const dir = path.join(__dirname, '../renderer/assets/bootguardian')
+  try {
+    const match = readdirSync(dir)
+      .filter((name) => /^icon-[A-Za-z0-9_-]+\.png$/.test(name))
+      .sort()[0]
+    return match ? path.join(dir, match) : undefined
+  } catch {
+    return undefined
+  }
 }
 
 function createWindow(): void {
@@ -139,3 +150,5 @@ if (!gotLock) {
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit()
 })
+
+[executed on device: LinuxMint (07d26072-608d-4638-ab1d-0e014f155998)]
