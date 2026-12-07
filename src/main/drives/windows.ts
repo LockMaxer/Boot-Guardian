@@ -83,6 +83,10 @@ interface RawVolume {
   Size?: number | string | null
   SizeRemaining?: number | string | null
   DriveType?: string | null
+  /** Present on letterless volumes; absent on the mandated select list, so
+   *  these are read defensively and the size fallback covers their absence. */
+  DiskNumber?: number | string | null
+  PartitionNumber?: number | string | null
 }
 
 interface RawDiskDrive {
@@ -188,6 +192,23 @@ function isRemovable(disk: RawDisk, diskDrive: RawDiskDrive | undefined): boolea
   const mediaType = (asString(diskDrive?.MediaType) ?? '').toLowerCase()
   if (mediaType.includes('removable') || mediaType.includes('external')) return true
   return (asString(diskDrive?.InterfaceType) ?? '').toUpperCase() === 'USB'
+}
+
+/**
+ * Whether the platters spin, read from `Win32_DiskDrive.MediaType`.
+ *
+ * Windows has no direct rotational flag, but the media type spells it out:
+ * "External Hard Disk Media" is a spinning disk, while "Removable Media" and
+ * "Fixed hard disk media" are not. Returning `undefined` when the type is
+ * unknown lets `classifyDriveKind` fall back to its size heuristic rather than
+ * guessing.
+ */
+function isRotational(diskDrive: RawDiskDrive | undefined): boolean | undefined {
+  const mediaType = (asString(diskDrive?.MediaType) ?? '').toLowerCase()
+  if (!mediaType) return undefined
+  if (mediaType.includes('hard disk')) return true
+  if (mediaType.includes('removable') || mediaType.includes('ssd') || mediaType.includes('solid')) return false
+  return undefined
 }
 
 /** Extracts `VEN_xxx` out of a `PNPDeviceID`, e.g. `USBSTOR\DISK&VEN_SANDISK&…`. */
@@ -303,10 +324,24 @@ export class WindowsDriveCollector implements DriveCollector {
       }
 
       const volumeByLetter = new Map<string, RawVolume>()
+      /** Volumes with no drive letter (EFI, recovery), keyed by disk+partition. */
+      const volumeByPartition = new Map<string, RawVolume>()
+      /** Last-resort index of letterless volumes by exact byte size. */
+      const volumeBySize = new Map<number, RawVolume>()
       for (const volume of volumes) {
         const letter = driveLetter(volume.DriveLetter)
-        if (!letter) continue
-        volumeByLetter.set(letter, volume)
+        if (letter) {
+          volumeByLetter.set(letter, volume)
+          continue
+        }
+        const diskNumber = asNumber(volume.DiskNumber)
+        const partitionNumber = asNumber(volume.PartitionNumber)
+        if (diskNumber !== undefined && partitionNumber !== undefined) {
+          volumeByPartition.set(`${diskNumber}/${partitionNumber}`, volume)
+          continue
+        }
+        const size = asNumber(volume.Size)
+        if (size !== undefined && size > 0 && !volumeBySize.has(size)) volumeBySize.set(size, volume)
       }
 
       const diskDriveByIndex = new Map<number, RawDiskDrive>()
@@ -324,12 +359,12 @@ export class WindowsDriveCollector implements DriveCollector {
         const diskDrive = diskDriveByIndex.get(number)
         const iface = resolveInterface(disk, diskDrive)
         const removable = isRemovable(disk, diskDrive)
-        const kind = classifyDriveKind({ interface: iface, removable, sizeBytes })
+        const kind = classifyDriveKind({ interface: iface, removable, sizeBytes, rotational: isRotational(diskDrive) })
         if (!isScannableDisk({ sizeBytes, kind, interface: iface })) continue
 
         const devicePath = `\\\\.\\PHYSICALDRIVE${number}`
         const built = (partitionsByDisk.get(number) ?? [])
-          .map((partition) => this.buildPartition(disk, partition, volumeByLetter))
+          .map((partition) => this.buildPartition(disk, partition, volumeByLetter, volumeByPartition, volumeBySize))
           .filter((entry): entry is { partition: DrivePartition; indicators: string[] } => entry !== undefined)
 
         const drive: ExternalDrive = {
@@ -371,14 +406,23 @@ export class WindowsDriveCollector implements DriveCollector {
   private buildPartition(
     disk: RawDisk,
     partition: RawPartition,
-    volumeByLetter: Map<string, RawVolume>
+    volumeByLetter: Map<string, RawVolume>,
+    volumeByPartition: Map<string, RawVolume>,
+    volumeBySize: Map<number, RawVolume>
   ): { partition: DrivePartition; indicators: string[] } | undefined {
     const partitionNumber = asNumber(partition.PartitionNumber)
     const diskNumber = asNumber(partition.DiskNumber) ?? asNumber(disk.Number)
     if (partitionNumber === undefined || diskNumber === undefined) return undefined
 
     const letter = driveLetter(partition.DriveLetter)
-    const volume = letter ? volumeByLetter.get(letter) : undefined
+    // A letterless partition (EFI, recovery, an unmounted data volume) has no
+    // `Get-Volume` row keyed by drive letter, so fall back to the disk+partition
+    // index and then to an exact byte-size match.
+    const sizeBytes = parseSizeBytes(partition.Size)
+    const volume = letter
+      ? volumeByLetter.get(letter)
+      : volumeByPartition.get(`${diskNumber}/${partitionNumber}`) ??
+        (sizeBytes > 0 ? volumeBySize.get(sizeBytes) : undefined)
     const mountPoint = letter ? `${letter}:` : undefined
     const fileSystem = mapFileSystem(asString(volume?.FileSystem))
     const label = asString(volume?.FileSystemLabel)
@@ -386,7 +430,6 @@ export class WindowsDriveCollector implements DriveCollector {
     const type = asString(partition.Type)
 
     const device = `\\\\.\\PhysicalDrive${diskNumber}\\Partition${partitionNumber}`
-    const sizeBytes = parseSizeBytes(partition.Size)
 
     const volumeSize = asNumber(volume?.Size)
     const sizeRemaining = asNumber(volume?.SizeRemaining)
@@ -423,3 +466,5 @@ export class WindowsDriveCollector implements DriveCollector {
     return { partition: built, indicators }
   }
 }
+
+[executed on device: LinuxMint (07d26072-608d-4638-ab1d-0e014f155998)]
