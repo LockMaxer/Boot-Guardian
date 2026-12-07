@@ -1,0 +1,230 @@
+import { runCapture } from '../exec'
+import type { ExternalDrive, DrivePartition } from '../../shared/types'
+import {
+  classifyDriveKind,
+  deriveBootIndicators,
+  deriveUsage,
+  driveId,
+  firstMountPoint,
+  normalizeFileSystem,
+  normalizeInterface,
+  normalizeMountState,
+  parseFindmntPairs,
+  parseLsblkJson,
+  parseSizeBytes,
+  sortDrives,
+  toBool,
+  type LsblkNode
+} from './parse'
+import { readDiskAttributes } from './sysfs'
+import type { DriveCollector } from './types'
+
+const LSBLK_COLUMNS = [
+  'NAME',
+  'PATH',
+  'SIZE',
+  'TYPE',
+  'FSTYPE',
+  'MOUNTPOINT',
+  'MOUNTPOINTS',
+  'MODEL',
+  'SERIAL',
+  'RM',
+  'ROTA',
+  'LOG-SEC',
+  'PHY-SEC',
+  'UUID',
+  'PARTUUID',
+  'PARTTYPE',
+  'PARTLABEL',
+  'PKNAME'
+].join(',')
+
+/** Block-device types that are never physical storage. */
+const SKIP_TYPES = new Set(['loop', 'ram', 'zram', 'rom', 'dm', 'md', 'crypt', 'lvm'])
+
+interface MountRow {
+  source: string
+  target: string
+  fstype: string
+  size: string
+  used: string
+  avail: string
+}
+
+function parseMountRows(raw: string): MountRow[] {
+  return parseFindmntPairs(raw).map((row) => ({
+    source: row['SOURCE'] ?? '',
+    target: row['TARGET'] ?? '',
+    fstype: row['FSTYPE'] ?? '',
+    size: row['SIZE'] ?? '',
+    used: row['USED'] ?? '',
+    avail: row['AVAIL'] ?? ''
+  }))
+}
+
+async function udevBus(devicePath: string): Promise<string | undefined> {
+  const result = await runCapture('udevadm', ['info', '--query=property', `--name=${devicePath}`], { timeoutMs: 4_000 })
+  if (result.exitCode !== 0) return undefined
+  for (const line of result.stdout.split(/\r?\n/)) {
+    const match = /^ID_BUS=(.*)$/.exec(line.trim())
+    if (match) return (match[1] as string).toLowerCase()
+  }
+  return undefined
+}
+
+/**
+ * Linux collector.
+ *
+ * Data sources, all read-only:
+ *  - `lsblk -b -J`      → device tree, sizes, filesystems, partition types
+ *  - `findmnt -P -n`    → mount points and used/available space
+ *  - `/sys/block/...`   → removable/rotational flags, model, serial, sectors
+ *  - `udevadm info`     → bus type (usb / mmc / ata / nvme), best effort
+ *
+ * `udevadm` failing is expected inside a sandbox; the collector then reports
+ * the bus as unknown and still returns everything else.
+ */
+export class LinuxDriveCollector implements DriveCollector {
+  readonly platform = 'linux'
+  tools = [
+    { name: 'lsblk', available: false },
+    { name: 'findmnt', available: false },
+    { name: 'udevadm', available: false },
+    { name: 'sysfs', available: false }
+  ]
+
+  async collect(): Promise<{ drives: ExternalDrive[]; errors: string[] }> {
+    const errors: string[] = []
+
+    const lsblk = await runCapture('lsblk', ['-b', '-J', '-o', LSBLK_COLUMNS], { timeoutMs: 12_000 })
+    this.tools[0]!.available = lsblk.exitCode === 0
+    if (lsblk.exitCode !== 0) {
+      errors.push(`lsblk failed: ${lsblk.stderr.trim() || `exit ${lsblk.exitCode}`}`)
+    }
+
+    const findmnt = await runCapture('findmnt', ['-P', '-n', '-o', 'SOURCE,TARGET,FSTYPE,SIZE,USED,AVAIL'], { timeoutMs: 12_000 })
+    this.tools[1]!.available = findmnt.exitCode === 0
+    if (findmnt.exitCode !== 0) {
+      errors.push(`findmnt failed: ${findmnt.stderr.trim() || `exit ${findmnt.exitCode}`}`)
+    }
+
+    // Probe sysfs with a path that cannot exist, purely to confirm the tree is
+    // readable. A missing device returns undefined attributes, not an error.
+    const sysfsProbe = await readDiskAttributes('bootguardian-sysfs-probe')
+    this.tools[3]!.available = sysfsProbe !== undefined
+
+    const mountRows = parseMountRows(findmnt.stdout)
+    const mountBySource = new Map(mountRows.map((row) => [row.source, row]))
+
+    const nodes = parseLsblkJson(lsblk.stdout)
+    const drives: ExternalDrive[] = []
+
+    for (const node of nodes) {
+      const type = (node.type ?? '').toLowerCase()
+      if (SKIP_TYPES.has(type)) continue
+      const name = node.name ?? ''
+      const devicePath = node.path ?? (name ? `/dev/${name}` : '')
+      if (!devicePath) continue
+
+      const sizeBytes = parseSizeBytes(node.size)
+      if (sizeBytes <= 0) continue
+
+      const attrs = await readDiskAttributes(name)
+      const bus = await udevBus(devicePath)
+      if (bus) this.tools[2]!.available = true
+
+      const removable = toBool(node.rm) || attrs.removable || bus === 'usb' || bus === 'mmc'
+      const iface = normalizeInterface(bus ?? (removable ? 'usb' : 'sata'))
+      const kind = classifyDriveKind({
+        interface: iface,
+        removable,
+        sizeBytes,
+        rotational: attrs.rotational,
+        busHint: bus
+      })
+
+      const partitions: DrivePartition[] = []
+      for (const child of node.children ?? []) {
+        const childType = (child.type ?? '').toLowerCase()
+        if (childType !== 'part' && childType !== 'crypt' && childType !== 'lvm') continue
+        const childPath = child.path ?? (child.name ? `/dev/${child.name}` : '')
+        if (!childPath) continue
+        partitions.push(this.buildPartition(child, childPath, mountBySource))
+      }
+
+      const drive: ExternalDrive = {
+        id: driveId('linux', devicePath),
+        devicePath,
+        model: node.model?.trim() || attrs.model?.trim() || undefined,
+        vendor: node.vendor?.trim() || attrs.vendor?.trim() || undefined,
+        serial: node.serial?.trim() || attrs.serial?.trim() || undefined,
+        revision: node.rev?.trim() || undefined,
+        kind,
+        interface: iface,
+        removable,
+        sizeBytes,
+        logicalSectorSize: attrs.logicalBlockSize ?? (node['log-sec'] !== undefined ? Number(node['log-sec']) : undefined),
+        physicalSectorSize: attrs.physicalBlockSize ?? (node['phy-sec'] !== undefined ? Number(node['phy-sec']) : undefined),
+        partitions,
+        bootIndicators: this.deriveDriveBootIndicators(node, partitions),
+        notes: []
+      }
+
+      if (!bus) drive.notes.push('Bus type could not be determined (udevadm unavailable); interface inferred.')
+      if (partitions.length === 0) drive.notes.push('No partition table detected — the device may be blank or use a whole-disk filesystem.')
+
+      drives.push(drive)
+    }
+
+    return { drives: sortDrives(drives), errors }
+  }
+
+  private buildPartition(node: LsblkNode, devicePath: string, mountBySource: Map<string, MountRow>): DrivePartition {
+    const mountPoint = firstMountPoint(node)
+    const mountRow = mountBySource.get(devicePath)
+    const fileSystem = normalizeFileSystem(node.fstype)
+    const isEfi =
+      (node.parttype ?? '').toLowerCase() === 'c12a7328-f81f-11d2-ba4b-00a0c93ec93b' ||
+      (node.partlabel ?? '').toLowerCase().includes('efi') ||
+      (fileSystem === 'vfat' && (mountPoint ?? '').startsWith('/boot/efi'))
+
+    const partition: DrivePartition = {
+      id: driveId('linux', devicePath),
+      device: devicePath,
+      name: node.name,
+      label: node.partlabel?.trim() || undefined,
+      fileSystem,
+      uuid: node.uuid?.trim() || undefined,
+      partUuid: node.partuuid?.trim() || undefined,
+      sizeBytes: parseSizeBytes(node.size),
+      ...deriveUsage(parseSizeBytes(node.size), mountRow ? parseSizeBytes(mountRow.used) : undefined, mountRow ? parseSizeBytes(mountRow.avail) : undefined),
+      mountPoint,
+      mountState: normalizeMountState(mountPoint),
+      isBootPartition: (node.parttype ?? '').toLowerCase() === 'c12a7328-f81f-11d2-ba4b-00a0c93ec93b' && mountPoint === '/boot/efi',
+      isEfi,
+      readOnly: false
+    }
+
+    return partition
+  }
+
+  private deriveDriveBootIndicators(node: LsblkNode, partitions: DrivePartition[]): string[] {
+    const indicators: string[] = []
+    for (const partition of partitions) {
+      const child = (node.children ?? []).find((c) => (c.path ?? (c.name ? `/dev/${c.name}` : '')) === partition.device)
+      indicators.push(
+        ...deriveBootIndicators({
+          device: partition.device,
+          fileSystem: partition.fileSystem,
+          mountPoint: partition.mountPoint,
+          partType: child?.parttype ?? undefined,
+          partLabel: child?.partlabel ?? undefined,
+          isEfi: partition.isEfi,
+          isBootPartition: partition.isBootPartition
+        })
+      )
+    }
+    return [...new Set(indicators)]
+  }
+}
