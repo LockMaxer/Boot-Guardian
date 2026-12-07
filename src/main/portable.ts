@@ -87,6 +87,10 @@ function fallbackUserDataDir(): string {
 
 /** OS user-data directory for an installed run. */
 function installedDataDir(): string {
+  // Node-based tests and tooling must not load Electron's binary path helper:
+  // outside Electron, requiring the package can trigger a network download.
+  if (!('electron' in process.versions)) return fallbackUserDataDir()
+
   try {
     // Imported lazily so this module is importable outside Electron (tests).
     // eslint-disable-next-line @typescript-eslint/no-var-requires
