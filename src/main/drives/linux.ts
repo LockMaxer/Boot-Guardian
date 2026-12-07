@@ -1,5 +1,5 @@
 import { runCapture } from '../exec'
-import type { ExternalDrive, DrivePartition } from '../../shared/types'
+import type { CommandCapture, ExternalDrive, DrivePartition } from '../../shared/types'
 import {
   classifyDriveKind,
   deriveBootIndicators,
@@ -63,8 +63,32 @@ function parseMountRows(raw: string): MountRow[] {
   }))
 }
 
+/**
+ * Infers the bus from the kernel device name when `udevadm` cannot tell us.
+ *
+ * The name is assigned by the driver, so it is a reliable signal even with no
+ * udev database: `nvme0n1` is NVMe, `mmcblk0` is an SD/eMMC card, `vdX` is
+ * virtio, and `sdX`/`hdX` is SCSI/ATA. Only `sdX` is genuinely ambiguous — it
+ * covers both internal SATA disks and USB sticks — and there the removable
+ * flag is what separates them.
+ */
+function interfaceFromDeviceName(name: string, removable: boolean): string {
+  const device = name.trim().toLowerCase()
+  if (device.startsWith('nvme')) return 'nvme'
+  if (device.startsWith('mmcblk')) return 'sd'
+  if (device.startsWith('vd')) return 'virtual'
+  if (device.startsWith('hd')) return 'sata'
+  if (device.startsWith('sd')) return removable ? 'usb' : 'sata'
+  return removable ? 'usb' : 'sata'
+}
+
 async function udevBus(devicePath: string): Promise<string | undefined> {
-  const result = await runCapture('udevadm', ['info', '--query=property', `--name=${devicePath}`], { timeoutMs: 4_000 })
+  let result: CommandCapture
+  try {
+    result = await runCapture('udevadm', ['info', '--query=property', `--name=${devicePath}`], { timeoutMs: 4_000 })
+  } catch {
+    return undefined
+  }
   if (result.exitCode !== 0) return undefined
   for (const line of result.stdout.split(/\r?\n/)) {
     const match = /^ID_BUS=(.*)$/.exec(line.trim())
@@ -95,6 +119,16 @@ export class LinuxDriveCollector implements DriveCollector {
   ]
 
   async collect(): Promise<{ drives: ExternalDrive[]; errors: string[] }> {
+    try {
+      return await this.collectInner()
+    } catch (error) {
+      // `runCapture` resolves rather than rejects, but a collector must still
+      // never throw: the UI shows whatever was gathered plus this message.
+      return { drives: [], errors: [`linux collector failed: ${error instanceof Error ? error.message : String(error)}`] }
+    }
+  }
+
+  private async collectInner(): Promise<{ drives: ExternalDrive[]; errors: string[] }> {
     const errors: string[] = []
 
     const lsblk = await runCapture('lsblk', ['-b', '-J', '-o', LSBLK_COLUMNS], { timeoutMs: 12_000 })
@@ -109,15 +143,32 @@ export class LinuxDriveCollector implements DriveCollector {
       errors.push(`findmnt failed: ${findmnt.stderr.trim() || `exit ${findmnt.exitCode}`}`)
     }
 
+    // A successful exit with unparsable JSON is still a failure: without the
+    // device tree there is nothing to report, and saying nothing would look
+    // identical to "no disks attached".
+    let nodes: ReturnType<typeof parseLsblkJson> = []
+    if (lsblk.exitCode === 0) {
+      nodes = parseLsblkJson(lsblk.stdout)
+      if (nodes.length === 0 && lsblk.stdout.trim().length > 0) {
+        errors.push('lsblk returned no parsable device tree')
+        this.tools[0]!.available = false
+      }
+    }
+
     // Probe sysfs with a path that cannot exist, purely to confirm the tree is
-    // readable. A missing device returns undefined attributes, not an error.
-    const sysfsProbe = await readDiskAttributes('bootguardian-sysfs-probe')
+    // readable. A missing device returns undefined attributes, not an error; a
+    // throw (EACCES in a sandbox) simply means "unknown", never a failure.
+    let sysfsProbe: Awaited<ReturnType<typeof readDiskAttributes>> | undefined
+    try {
+      sysfsProbe = await readDiskAttributes('bootguardian-sysfs-probe')
+    } catch {
+      sysfsProbe = undefined
+    }
     this.tools[3]!.available = sysfsProbe !== undefined
 
     const mountRows = parseMountRows(findmnt.stdout)
     const mountBySource = new Map(mountRows.map((row) => [row.source, row]))
 
-    const nodes = parseLsblkJson(lsblk.stdout)
     const drives: ExternalDrive[] = []
 
     for (const node of nodes) {
@@ -130,17 +181,31 @@ export class LinuxDriveCollector implements DriveCollector {
       const sizeBytes = parseSizeBytes(node.size)
       if (sizeBytes <= 0) continue
 
-      const attrs = await readDiskAttributes(name)
+      // sysfs reads can fail outright (EACCES inside a sandbox, a device removed
+      // mid-scan). A failure must degrade to "no extra attributes", never abort
+      // the whole scan.
+      let attrs: Awaited<ReturnType<typeof readDiskAttributes>> = { removable: false }
+      try {
+        attrs = await readDiskAttributes(name)
+      } catch {
+        attrs = { removable: false }
+      }
       const bus = await udevBus(devicePath)
       if (bus) this.tools[2]!.available = true
 
       const removable = toBool(node.rm) || attrs.removable || bus === 'usb' || bus === 'mmc'
-      const iface = normalizeInterface(bus ?? (removable ? 'usb' : 'sata'))
+      // `udevadm` is the only source of the real bus, and it is unavailable in
+      // plenty of legitimate environments (containers, hardened hosts). Rather
+      // than guessing `sata` for everything, fall back to the kernel device
+      // name, which encodes the driver: `nvme0n1`, `mmcblk0`, `vdX`, `sdX`.
+      const iface = normalizeInterface(bus ?? interfaceFromDeviceName(name, removable))
       const kind = classifyDriveKind({
         interface: iface,
         removable,
         sizeBytes,
-        rotational: attrs.rotational,
+        // `lsblk -b -J` reports ROTA directly; sysfs is the fallback when the
+        // flag is absent from the JSON (older lsblk, or a filtered -o list).
+        rotational: node.rota !== undefined ? toBool(node.rota) : attrs.rotational,
         busHint: bus
       })
 
@@ -228,3 +293,5 @@ export class LinuxDriveCollector implements DriveCollector {
     return [...new Set(indicators)]
   }
 }
+
+[executed on device: LinuxMint (07d26072-608d-4638-ab1d-0e014f155998)]
