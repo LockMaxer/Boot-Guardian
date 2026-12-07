@@ -5,6 +5,7 @@ import type {
 } from '../shared/types'
 import { APP_LOGO } from './assets/providerIcons'
 import { ProviderSettings } from './components/ProviderSettings'
+import { DiagnosticsWorkflow } from './components/DiagnosticsWorkflow'
 import { RepairPlanView } from './components/RepairPlanView'
 import { AuditLogView } from './components/AuditLogView'
 import { DrivesView } from './components/DrivesView'
@@ -36,6 +37,10 @@ export default function App() {
   const [statusMsg, setStatusMsg] = useState('')
   const [error, setError] = useState('')
 
+  /** The connection the main process has actually validated as usable. */
+  const selected = providers.find((p) => p.id === selectedProvider)
+  const selectedUsable = selected?.state === 'connected'
+
   const refreshProviders = useCallback(async () => {
     const list = await window.bootguardian.listProviders()
     setProviders(list)
@@ -56,6 +61,11 @@ export default function App() {
   }, [refreshProviders])
 
   const collect = useCallback(async () => {
+    if (!selectedUsable) {
+      setError('Add and validate an AI connection before collecting diagnostics.')
+      setTab('diagnostics')
+      return
+    }
     setError('')
     setPhase('collecting')
     setStatusMsg('Running read-only collectors…')
@@ -68,10 +78,7 @@ export default function App() {
       setError(String(e))
       setPhase('idle')
     }
-  }, [])
-
-  const selected = providers.find((p) => p.id === selectedProvider)
-  const selectedUsable = selected?.state === 'connected'
+  }, [selectedUsable])
 
   const analyze = useCallback(async () => {
     if (!bundle || !selectedProvider || !selectedUsable) return
@@ -173,51 +180,39 @@ export default function App() {
             </div>
 
             <div className="card action-card">
-              <h2>Workflow</h2>
-              <ol className="workflow-steps">
-                <li className={bundle ? 'done' : ''}>Collect read-only diagnostics (all data is redacted before display)</li>
-                <li className={plan ? 'done' : ''}>Select an AI provider and generate a repair plan</li>
-                <li className={runResults.length > 0 ? 'done' : ''}>Review each command, approve individually, then execute</li>
-              </ol>
+              <h2>Where to go</h2>
+              <p className="muted-note">
+                Diagnostics and the repair plan both need a validated AI connection, so the whole flow lives in one
+                place: the <strong>Diagnostics & Repair Plan</strong> tab. It asks for your API key, validates it,
+                then collects and analyses.
+              </p>
               <div className="action-buttons">
-                <button className="btn btn-primary" onClick={collect} disabled={busy}>
-                  {phase === 'collecting' ? 'Collecting…' : '① Collect Diagnostics'}
-                </button>
-                <div className="field provider-field">
-                  <label htmlFor="provider-select">AI provider (stored, validated connections only)</label>
-                  <select
-                    id="provider-select"
-                    className="select"
-                    value={selectedProvider}
-                    onChange={(e) => setSelectedProvider(e.target.value)}
-                    disabled={providers.length === 0}
-                  >
-                    {providers.length === 0 && <option value="">No stored connections</option>}
-                    {providers.map((p) => {
-                      const meta = providerStateMeta(p.state)
-                      return (
-                        <option key={p.id} value={p.id} disabled={p.state !== 'connected'}>
-                          {p.name} · {p.model} · {meta.label}
-                          {p.state === 'connected' ? '' : ' — unusable until validated'}
-                        </option>
-                      )
-                    })}
-                  </select>
-                </div>
-                <button className="btn btn-secondary" onClick={analyze} disabled={!bundle || busy || !selectedProvider || !selectedUsable}>
-                  {phase === 'analyzing' ? 'Analyzing…' : '② Generate Repair Plan'}
+                <button className="btn btn-primary" onClick={() => setTab('diagnostics')}>
+                  Open Diagnostics & Repair Plan
                 </button>
               </div>
-              {providers.length > 0 && !selectedUsable && (
-                <p className="inline-warn">
-                  The selected connection is <strong>{selected ? providerStateMeta(selected.state).label : 'not configured'}</strong>.
-                  Only a connection validated as Connected can be used. Open the AI Providers tab to validate or add one.
-                </p>
-              )}
-              {providers.length === 0 && (
+            </div>
+
+            <div className="card action-card">
+              <h2>Connection</h2>
+              {selected ? (
+                <>
+                  <p>
+                    <strong>{selected.name}</strong> · {selected.model} ·{' '}
+                    <span className={`badge ${selectedUsable ? 'badge-strong' : ''}`}>
+                      {providerStateMeta(selected.state).label}
+                    </span>
+                  </p>
+                  {!selectedUsable && (
+                    <p className="inline-warn">
+                      This connection cannot be used yet. Open the Diagnostics tab to validate a key.
+                    </p>
+                  )}
+                </>
+              ) : (
                 <p className="muted-note">
-                  No stored connections yet. Add one in the AI Providers tab — a suggestion only becomes usable after
-                  you paste a key and it validates against the live service.
+                  No AI connection configured. Open the Diagnostics tab — it will ask for a key and validate it before
+                  anything is collected.
                 </p>
               )}
             </div>
@@ -225,40 +220,19 @@ export default function App() {
         )}
 
         {tab === 'diagnostics' && (
-          <div className="page">
-            <h1>Diagnostic Bundle</h1>
-            {!bundle ? (
-              <div className="empty-state">
-                <p>No diagnostics collected yet.</p>
-                <button className="btn btn-primary" onClick={collect} disabled={busy}>Collect Now</button>
-              </div>
-            ) : (
-              <div className="bundle-view">
-                <div className="card bundle-meta">
-                  <span>Platform: <strong>{bundle.platform}</strong></span>
-                  <span>Arch: <strong>{bundle.arch}</strong></span>
-                  <span>OS: <strong>{bundle.osRelease}</strong></span>
-                  <span>Redacted: <strong>{bundle.redacted ? '✓ yes' : '✗ no'}</strong></span>
-                  <span>Sections: <strong>{bundle.sections.length}</strong></span>
-                </div>
-                {bundle.sections.map((section) => (
-                  <details key={section.name} className="card section-card">
-                    <summary>{section.name} <span className="badge">{section.platform}</span></summary>
-                    {section.captures.map((cap) => (
-                      <div key={cap.command} className="capture">
-                        <div className="capture-cmd">$ {cap.command}</div>
-                        <div className="capture-meta">
-                          exit={cap.exitCode} · {cap.durationMs}ms {cap.timedOut ? '· TIMED OUT' : ''}
-                        </div>
-                        {cap.stdout && <pre className="output">{cap.stdout.slice(0, 2000)}{cap.stdout.length > 2000 ? '\n…[truncated in view]' : ''}</pre>}
-                        {cap.stderr && <pre className="output stderr">{cap.stderr.slice(0, 500)}</pre>}
-                      </div>
-                    ))}
-                  </details>
-                ))}
-              </div>
-            )}
-          </div>
+          <DiagnosticsWorkflow
+            providers={providers}
+            selected={selected}
+            selectedUsable={selectedUsable}
+            selectedProvider={selectedProvider}
+            bundle={bundle}
+            phase={phase}
+            busy={busy}
+            onCollect={collect}
+            onAnalyze={analyze}
+            onSelectProvider={setSelectedProvider}
+            onRefreshProviders={refreshProviders}
+          />
         )}
 
         {tab === 'repair' && (

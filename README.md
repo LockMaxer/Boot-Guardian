@@ -37,7 +37,7 @@ npm run typecheck
 npm run build
 ~~~
 
-The current default-branch test suite contains **390 tests across 21 files**. Drive-discovery tests use fixtures; they do not require a physical USB drive and do not modify real storage devices.
+The current default-branch test suite contains **407 tests across 22 files**. Drive-discovery tests use fixtures; they do not require a physical USB drive and do not modify real storage devices.
 
 ## AI providers
 
@@ -132,6 +132,22 @@ This script generates the BootGuardian product assets only; it does **not** gene
 The interface includes separately sourced provider marks for OpenAI, DeepSeek, and LM Studio. Other providers use neutral letter monograms rather than third-party logo artwork. Provider marks remain the property of their respective owners and are not relicensed as open-source artwork.
 
 See [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) for source links and usage conditions. BootGuardian is an independent project and does not claim endorsement, sponsorship, or affiliation with those providers.
+
+## Test suite
+
+The current default-branch suite passes **407 tests across 22 files**.
+
+Run the checks locally:
+
+~~~bash
+npm test
+npm run typecheck
+npm run build
+~~~
+
+Coverage includes cross-platform disk metadata parsing, Linux/Windows/macOS drive discovery, read-only drive reporting, provider validation and credential handling, IPC schemas, audit logging, and static rendering of the diagnostics workflow.
+
+In particular, `drives-parse.test.ts` covers normalization and parsing of drive metadata, while `ui-smoke.test.tsx` checks that the diagnostics flow is gated on a validated provider and does not render raw collector output.
 
 ## Build installers
 

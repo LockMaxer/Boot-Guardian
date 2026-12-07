@@ -115,7 +115,7 @@ export const GPT_TYPE_GUIDS: Record<string, string> = {
   '21686148-6449-6e6f-744e-656564454649': 'BIOS boot partition',
   'bc13c2ff-59e6-4262-a352-b275fd6f7172': 'Extended Boot Loader Partition',
   'de94bba4-06d1-4d40-a16a-bfd50179d6ac': 'Windows Recovery Environment',
-  'ebd0a0a2-b9e5-4433-87c0-68b6b7269997': 'Microsoft basic data',
+  'ebd0a0a2-b9e5-4433-87c0-68b6b72699c7': 'Microsoft basic data',
   '0fc63daf-8483-4772-8e79-3d69d8477de4': 'Linux filesystem data'
 }
 
@@ -176,6 +176,13 @@ export function deriveBootIndicators(partition: {
   if (partition.isBootPartition) indicators.push('Flagged as the active/boot partition')
   if (partition.fileSystem === 'iso9660') indicators.push('Optical/bootable media filesystem (ISO 9660)')
   if (partition.fileSystem === 'udf') indicators.push('Universal Disk Format filesystem')
+  // FAT12/16/32 is what a bootable pendrive or a Boot Camp EFI partition looks
+  // like, and it is the one boot signal available when the partition carries no
+  // EFI type GUID and is not mounted at a boot path. macOS reported this from
+  // its own collector; stating it here makes all three platforms agree.
+  if (partition.fileSystem === 'vfat' && !partition.isEfi) {
+    indicators.push('FAT partition (bootable media format)')
+  }
 
   return [...new Set(indicators)]
 }

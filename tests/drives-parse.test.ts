@@ -210,6 +210,35 @@ describe('deriveBootIndicators', () => {
     expect(indicators.some((i) => i.includes('EFI System'))).toBe(true)
   })
 
+  it('recognises the Microsoft basic data GUID', () => {
+    // Regression: the map carried ...b7269997 instead of ...b72699c7, so the
+    // most common data-partition GUID on GPT disks — the one a real pendrive
+    // reports — was never matched.
+    expect(GPT_TYPE_GUIDS['ebd0a0a2-b9e5-4433-87c0-68b6b72699c7']).toBe('Microsoft basic data')
+    expect(GPT_TYPE_GUIDS['ebd0a0a2-b9e5-4433-87c0-68b6b7269997']).toBeUndefined()
+  })
+
+  it('reports a FAT partition as bootable media', () => {
+    // Regression found on real hardware: a vfat "Main Data Partition" on a
+    // removable stick showed no boot indicator on Linux or Windows, while
+    // macOS reported it. FAT is the one boot signal available when there is no
+    // EFI type GUID and no boot-path mount.
+    expect(deriveBootIndicators({ device: '/dev/sda1', fileSystem: 'vfat' })).toContain(
+      'FAT partition (bootable media format)'
+    )
+  })
+
+  it('does not double-report a FAT partition that is already an EFI partition', () => {
+    const indicators = deriveBootIndicators({
+      device: '/dev/sdb1',
+      fileSystem: 'vfat',
+      isEfi: true,
+      partType: EFI_GUID
+    })
+    expect(indicators).toContain('EFI system partition (UEFI boot capable)')
+    expect(indicators).not.toContain('FAT partition (bootable media format)')
+  })
+
   it('recognises optical media', () => {
     expect(deriveBootIndicators({ device: '/dev/sr0', fileSystem: 'iso9660' })).toContain(
       'Optical/bootable media filesystem (ISO 9660)'

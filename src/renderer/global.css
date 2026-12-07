@@ -170,6 +170,9 @@ code, pre, .cmd-box, .output, .audit-time, .capture-cmd, .dry-run code {
 .card-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
 .card-header h2 { margin: 0; }
 
+/* Vertical rhythm for a stack of cards (the diagnostics workflow). */
+.stack { display: flex; flex-direction: column; gap: 14px; }
+
 .card-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));

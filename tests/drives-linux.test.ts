@@ -356,3 +356,79 @@ describe('LinuxDriveCollector — failure modes', () => {
     expect(drives.length).toBeGreaterThan(0)
   })
 })
+
+/**
+ * Read-only reporting, from two independent facts: the block device's own RO
+ * flag (lsblk) and whether the mount is `ro` (findmnt OPTIONS).
+ *
+ * Regression found on real hardware: a pendrive mounted `ro` reported
+ * `readOnly: false`, because only lsblk's device-level flag was consulted. A
+ * writable device mounted read-only is a real configuration (live-boot media, a
+ * deliberately protected volume), and telling the user it is writable is the one
+ * thing on this page they might act on.
+ */
+describe('LinuxDriveCollector — read-only reporting', () => {
+  function lsblkWith(ro: boolean | undefined): string {
+    const node: Record<string, unknown> = {
+      name: 'sdb', path: '/dev/sdb', size: 16_000_000_000, type: 'disk',
+      rm: true, rota: false,
+      children: [{ name: 'sdb1', path: '/dev/sdb1', size: 16_000_000_000, type: 'part', fstype: 'vfat', mountpoints: ['/media/u/PEN'] }]
+    }
+    if (ro !== undefined) node.ro = ro
+    if (ro !== undefined) (node.children as Array<Record<string, unknown>>)[0]!.ro = ro
+    return JSON.stringify({ blockdevices: [node] })
+  }
+
+  function mockWith(lsblk: string, findmnt: string): void {
+    runCapture.mockImplementation((command: string) => {
+      if (command === 'lsblk') return Promise.resolve(capture(lsblk))
+      if (command === 'findmnt') return Promise.resolve(capture(findmnt))
+      return Promise.resolve(capture('', 127))
+    })
+  }
+
+  const MOUNT_RW = 'SOURCE="/dev/sdb1" TARGET="/media/u/PEN" FSTYPE="vfat" SIZE="15G" USED="3G" AVAIL="12G" OPTIONS="rw,nosuid,nodev,relatime,uid=1000"'
+  const MOUNT_RO = 'SOURCE="/dev/sdb1" TARGET="/media/u/PEN" FSTYPE="vfat" SIZE="15G" USED="3G" AVAIL="12G" OPTIONS="ro,nosuid,nodev,relatime,uid=1000"'
+
+  it('reports read-only when the mount is ro even though the device is writable', async () => {
+    mockWith(lsblkWith(false), MOUNT_RO)
+    const { drives } = await new LinuxDriveCollector().collect()
+    expect(drives[0]?.partitions[0]?.readOnly).toBe(true)
+  })
+
+  it('reports writable when both the device and the mount are writable', async () => {
+    mockWith(lsblkWith(false), MOUNT_RW)
+    const { drives } = await new LinuxDriveCollector().collect()
+    expect(drives[0]?.partitions[0]?.readOnly).toBe(false)
+  })
+
+  it('reports read-only when the device itself is write-protected', async () => {
+    mockWith(lsblkWith(true), MOUNT_RW)
+    const { drives } = await new LinuxDriveCollector().collect()
+    expect(drives[0]?.partitions[0]?.readOnly).toBe(true)
+  })
+
+  it('does not treat a `ro` substring inside another option as read-only', async () => {
+    // `errors=remount-ro` and `relatime` both contain "ro" but are not the
+    // read-only mount flag.
+    mockWith(
+      lsblkWith(false),
+      'SOURCE="/dev/sdb1" TARGET="/media/u/PEN" FSTYPE="vfat" SIZE="15G" USED="3G" AVAIL="12G" OPTIONS="rw,relatime,errors=remount-ro"'
+    )
+    const { drives } = await new LinuxDriveCollector().collect()
+    expect(drives[0]?.partitions[0]?.readOnly).toBe(false)
+  })
+
+  it('reports the device flag alone for an unmounted partition', async () => {
+    // No findmnt row means no mount options; only the device RO flag applies.
+    mockWith(lsblkWith(false), '')
+    const { drives } = await new LinuxDriveCollector().collect()
+    expect(drives[0]?.partitions[0]?.readOnly).toBe(false)
+  })
+
+  it('reports unknown when neither source says anything', async () => {
+    mockWith(lsblkWith(undefined), '')
+    const { drives } = await new LinuxDriveCollector().collect()
+    expect(drives[0]?.partitions[0]?.readOnly).toBeUndefined()
+  })
+})

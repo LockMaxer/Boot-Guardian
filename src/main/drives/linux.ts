@@ -51,6 +51,8 @@ interface MountRow {
   size: string
   used: string
   avail: string
+  /** Raw findmnt OPTIONS, e.g. "ro,nosuid,nodev,relatime". */
+  options: string
 }
 
 function parseMountRows(raw: string): MountRow[] {
@@ -60,8 +62,24 @@ function parseMountRows(raw: string): MountRow[] {
     fstype: row['FSTYPE'] ?? '',
     size: row['SIZE'] ?? '',
     used: row['USED'] ?? '',
-    avail: row['AVAIL'] ?? ''
+    avail: row['AVAIL'] ?? '',
+    options: row['OPTIONS'] ?? ''
   }))
+}
+
+/**
+ * True when the mount itself is read-only.
+ *
+ * This is a different fact from the block device's own RO flag: a writable
+ * device can be mounted `ro` (a live-boot medium, a deliberately protected
+ * volume, or one mounted with `errors=remount-ro` after a fault). A real
+ * pendrive in this configuration reports device RO=0 and mount ro, so checking
+ * only lsblk said "writable" about a partition that cannot be written.
+ */
+function mountIsReadOnly(options: string): boolean {
+  // Match a standalone `ro` option only: `relatime`, `errors=remount-ro` and
+  // friends must not count.
+  return /(^|,)ro(,|$)/.test(options)
 }
 
 /**
@@ -138,7 +156,7 @@ export class LinuxDriveCollector implements DriveCollector {
       errors.push(`lsblk failed: ${lsblk.stderr.trim() || `exit ${lsblk.exitCode}`}`)
     }
 
-    const findmnt = await runCapture('findmnt', ['-P', '-n', '-o', 'SOURCE,TARGET,FSTYPE,SIZE,USED,AVAIL'], { timeoutMs: 12_000 })
+    const findmnt = await runCapture('findmnt', ['-P', '-n', '-o', 'SOURCE,TARGET,FSTYPE,SIZE,USED,AVAIL,OPTIONS'], { timeoutMs: 12_000 })
     this.tools[1]!.available = findmnt.exitCode === 0
     if (findmnt.exitCode !== 0) {
       errors.push(`findmnt failed: ${findmnt.stderr.trim() || `exit ${findmnt.exitCode}`}`)
@@ -269,11 +287,17 @@ export class LinuxDriveCollector implements DriveCollector {
       mountState: normalizeMountState(mountPoint),
       isBootPartition: (node.parttype ?? '').toLowerCase() === 'c12a7328-f81f-11d2-ba4b-00a0c93ec93b' && mountPoint === '/boot/efi',
       isEfi,
-      // lsblk reports the kernel's own read-only flag per device. It was
-      // hardcoded false, so a write-protected partition (or one mounted `ro`)
-      // showed no read-only badge and the Flags column said nothing — the one
-      // thing a user might act on from this page.
-      readOnly: node.ro !== undefined ? toBool(node.ro) : undefined
+      // Read-only is the OR of two independent facts: the block device's own
+      // RO flag (lsblk) and whether this mount is `ro` (findmnt OPTIONS). Both
+      // were previously reported as a hardcoded `false`, so a write-protected
+      // device and a read-only mount both looked writable.
+      //
+      // `undefined` only when neither source said anything — never a guess that
+      // the partition is writable.
+      readOnly:
+        node.ro !== undefined || mountRow !== undefined
+          ? (node.ro !== undefined && toBool(node.ro)) || (mountRow !== undefined && mountIsReadOnly(mountRow.options))
+          : undefined
     }
 
     return partition
