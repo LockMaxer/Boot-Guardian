@@ -56,7 +56,8 @@
         "deb"
       ],
       "category": "System",
-      "icon": "src/renderer/assets/bootguardian/icon.png"
+      "icon": "src/renderer/assets/bootguardian/icon.png",
+      "maintainer": "Lock ST <317375367+LockMaxer@users.noreply.github.com>"
     },
     "mac": {
       "target": [
@@ -82,5 +83,14 @@
     "portable": {
       "artifactName": "${productName}-${version}-portable.${ext}"
     }
+  },
+  "author": {
+    "name": "Lock ST",
+    "email": "317375367+LockMaxer@users.noreply.github.com"
+  },
+  "homepage": "https://github.com/LockMaxer/Boot-Guardian",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/LockMaxer/Boot-Guardian.git"
   }
 }
