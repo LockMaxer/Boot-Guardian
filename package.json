@@ -16,7 +16,9 @@
     "dist:win": "npm run build && electron-builder --win nsis msi",
     "dist:mac": "npm run build && electron-builder --mac dmg zip",
     "dist:portable": "npm run build && electron-builder --linux AppImage --win portable --mac zip",
-    "assets:icons": "node scripts/generate-icons.mjs"
+    "assets:icons": "node scripts/generate-icons.mjs",
+    "build:uefi": "make -C firmware/uefi verify",
+    "test:uefi:qemu": "bash firmware/uefi/test-qemu.sh"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.71.0",
@@ -57,7 +59,8 @@
       ],
       "category": "System",
       "icon": "src/renderer/assets/bootguardian/icon.png",
-      "maintainer": "Lock ST <317375367+LockMaxer@users.noreply.github.com>"
+      "maintainer": "Lock ST <317375367+LockMaxer@users.noreply.github.com>",
+      "syncDesktopName": true
     },
     "mac": {
       "target": [
@@ -98,5 +101,8 @@
   },
   "engines": {
     "node": ">=22.12.0"
-  }
+  },
+  "desktopName": "BootGuardian"
 }
+
+[executed on device: LinuxMint (07d26072-608d-4638-ab1d-0e014f155998)]

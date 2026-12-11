@@ -9,14 +9,15 @@ EFI_LDS ?= $(EFI_LIBDIR)/elf_$(ARCH)_efi.lds
 BUILD_DIR := build
 OBJECT := $(BUILD_DIR)/BootGuardian.o
 SHARED_IMAGE := $(BUILD_DIR)/BootGuardian.so
-EFI_IMAGE := $(BUILD_DIR)/BOOTX64.EFI
+EFI_IMAGE := $(BUILD_DIR)/GuardianEXP.efi
+EFI_FALLBACK := $(BUILD_DIR)/BOOTX64.EFI
 
 CFLAGS := -I$(EFI_INCLUDE) -I$(EFI_INCLUDE)/$(ARCH) -fpic -ffreestanding \
 	-fno-stack-protector -fno-stack-check -fshort-wchar -mno-red-zone \
 	-maccumulate-outgoing-args -DEFI_FUNCTION_WRAPPER -Wall -Wextra -O2
 
 .PHONY: all clean verify
-all: $(EFI_IMAGE)
+all: $(EFI_IMAGE) $(EFI_FALLBACK)
 
 $(BUILD_DIR):
 	mkdir -p $(BUILD_DIR)
@@ -32,9 +33,14 @@ $(EFI_IMAGE): $(SHARED_IMAGE)
 	$(OBJCOPY) -j .text -j .sdata -j .data -j .dynamic -j .dynsym \
 		-j .rel -j .rela -j .reloc --output-target=efi-app-$(ARCH) $< $@
 
-verify: $(EFI_IMAGE)
-	file $(EFI_IMAGE)
+$(EFI_FALLBACK): $(EFI_IMAGE)
+	cp $(EFI_IMAGE) $(EFI_FALLBACK)
+
+verify: $(EFI_IMAGE) $(EFI_FALLBACK)
+	file $(EFI_IMAGE) $(EFI_FALLBACK)
 	objdump -p $(EFI_IMAGE) | grep -E 'Subsystem.*EFI application'
 
 clean:
 	rm -rf $(BUILD_DIR)
+
+[executed on device: LinuxMint (07d26072-608d-4638-ab1d-0e014f155998)]

@@ -809,7 +809,6 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: non
 .boot-guidance-warn { background: rgba(249, 226, 175, .08); border-left-color: var(--yellow); }
 .boot-guidance strong { font-size: 12px; }
 .boot-guidance p { font-size: 12px; margin-top: 4px; }
-.grub-output { font-family: var(--font-mono); font-size: 12px; line-height: 1.6; color: var(--green); min-height: 190px; }
 .boot-boundary { margin: 0; }
 .boot-boundary ul, .efi-entry-list { margin: 0 0 0 18px; font-size: 12px; color: var(--text-dim); }
 .boot-boundary li, .efi-entry-list li { margin: 5px 0; }
@@ -995,7 +994,6 @@ input,select,textarea { border-color:rgba(110,145,184,.22); }
 .boot-page .boot-config-card .card-header h2 { font-size:17px; }
 .boot-page .boot-warning { border-left-color:var(--yellow); }
 .boot-page .boot-boundary { background:rgba(17,26,45,.7); }
-.boot-page .grub-output { background:#081321; border-color:rgba(100,200,232,.16); color:#9be4d1; }
 .boot-page .muted-note { color:#8da3bd; }
 .boot-page .page-heading-row .btn { display:inline-flex; align-items:center; gap:7px; }
 
@@ -1030,3 +1028,5 @@ input,select,textarea { border-color:rgba(110,145,184,.22); }
 .efi-boot-order { list-style: none; display: grid; gap: 8px; margin: 12px 0 0; padding: 0; }
 .efi-boot-order li { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius); background: rgba(255,255,255,.02); color: var(--text-dim); font-size: 12px; }
 .efi-order-number { display: grid; place-items: center; width: 24px; height: 24px; flex: 0 0 24px; border-radius: 8px; background: var(--bg-active); color: var(--text); font-weight: 700; }
+
+[executed on device: LinuxMint (07d26072-608d-4638-ab1d-0e014f155998)]

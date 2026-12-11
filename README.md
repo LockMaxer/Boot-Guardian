@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/LockMaxer/Boot-Guardian/actions/workflows/ci.yml/badge.svg)](https://github.com/LockMaxer/Boot-Guardian/actions/workflows/ci.yml)
 
-Boot Guardian is a desktop control center with its own native UEFI boot-manager application. The firmware component is a standalone EFI executable and does not depend on GRUB. The desktop app also provides system diagnostics, external-drive inventory, AI-assisted repair planning, and approval-gated actions.
+Boot Guardian is a desktop control center with its own native UEFI boot-manager application. The firmware component is the Guardian EXP standalone EFI executable and does not depend on GRUB. The desktop app also provides system diagnostics, external-drive inventory, AI-assisted repair planning, and approval-gated actions.
 
 **Application scope:** Linux, macOS, and Windows  
 **Current version:** 0.1.0 — early development (not a stable release)  
@@ -17,7 +17,7 @@ Boot Guardian is a desktop control center with its own native UEFI boot-manager 
 
 - **System diagnostics:** collects selected boot, startup, service, event-log, and operating-system information. Raw collector output is not shown in the UI; it is redacted before provider analysis. Collection is read-only and starts only after a usable provider connection has been validated.
 - **USB and external-drive inventory:** identifies removable devices, partitions, filesystems, capacity, mount state, and boot-related indicators. The inventory collector does not format, partition, mount, unmount, or write to drives.
-- **Boot Manager:** includes a native UEFI application prototype, read-only firmware inspection, Secure Boot state, current boot entry, and configured boot order. The native image reads existing Boot#### options and chainloads the selected EFI application.
+- **Boot Manager:** includes Guardian EXP, a native UEFI application that reads firmware boot entries and discovers known EFI loaders on readable EFI filesystems, including Windows Boot Manager, systemd-boot, rEFInd, fallback applications, and .efi images under EFI/Linux (UKI candidates).
 - **AI provider configuration:** supports cloud providers, local model servers, and custom OpenAI-compatible endpoints. A provider is not considered connected until its credentials and selected model have been validated.
 - **Repair plans:** presents findings, possible causes, commands, risk levels, and rollback notes for review.
 - **Approval and audit:** commands require explicit approval; critical-risk actions require an additional confirmation. Actions are recorded in the audit log.
@@ -31,7 +31,7 @@ Nothing in the repair workflow is approved automatically.
 |---|---|---|
 | Boot and startup diagnostics | Collects selected operating-system, boot, service, startup, and event information. | Collection is read-only; analysis is user-initiated and requires a validated provider. |
 | USB and external drives | Lists removable devices, partitions, filesystems, capacities, and mount state. | Inventory does not mount, unmount, format, partition, or write to a device. |
-| Boot Manager | Native UEFI x86_64 image that reads BootOrder, BootCurrent, and existing Boot#### options, plus read-only desktop inspection. | Prototype only: no installation, NVRAM writes, disk writes, BootOrder changes, or Secure Boot bypass. Unsigned build is not accepted by Secure Boot policies unless signed by a trusted key. |
+| Boot Manager | Native UEFI x86_64 image that reads BootOrder/BootCurrent/Boot#### and scans readable EFI filesystems for Windows Boot Manager, systemd-boot, rEFInd, fallback EFI applications, and .efi files under EFI/Linux. | Prototype: loads EFI applications through firmware services. It does not install itself, write NVRAM/disks, alter BootOrder, boot arbitrary ISO files, or directly start a Linux kernel/initrd. Secure Boot requires a firmware-trusted signature. |
 | AI providers | Supports built-in provider presets and custom OpenAI-compatible endpoints, with explicit connection validation. | A preset is not an authenticated connection; the user's endpoint, model, and credentials must validate. |
 | Repair planning | Displays findings, suggested commands, risk levels, and rollback notes. | A proposal is not executed automatically. Every command requires approval; critical-risk commands require additional confirmation. |
 | Security and privacy | Uses validated IPC inputs, a restricted preload bridge, credential isolation, diagnostic redaction, and an audit log. | Destructive disk/partition operations and selected boot-configuration changes are blocked by application rules. |
@@ -65,7 +65,7 @@ npm run typecheck
 npm run build
 ~~~
 
-The verification workflow also builds the native UEFI image independently from the Electron desktop app. Drive-discovery tests use fixtures; they do not require a physical USB drive and do not modify real storage devices.
+The verification workflow also builds the native UEFI image independently from the Electron desktop app. Locally, `npm run build:uefi` builds and validates both `GuardianEXP.efi` and `BOOTX64.EFI`. `npm run test:uefi:qemu` runs a disposable OVMF/QEMU smoke test: it creates a temporary FAT image, adds fixture files for Windows Boot Manager, systemd-boot, rEFInd, and a UKI candidate, scrolls through a list larger than one screen, chainloads a test EFI child, and verifies the child marker. The test does not access the machine physical EFI partition or change its real firmware variables. Drive-discovery tests use fixtures; they do not require a physical USB drive and do not modify real storage devices.
 
 ## AI providers
 
@@ -124,20 +124,21 @@ The interface is designed around a single boot-management workspace, a concise s
 
 ## Native UEFI Boot Manager
 
-The native firmware component is built separately from Electron as `firmware/uefi/build/BOOTX64.EFI`. It reads standard UEFI variables `BootOrder`, `BootCurrent`, `Boot####`, and `SecureBoot` through Runtime Services. The menu resolves the existing firmware load options, validates the device-path bounds, and lets the user choose an existing EFI image. It hands off through UEFI `LoadImage()` and `StartImage()`, returning to the menu if the child image exits.
+The native firmware component is built separately from Electron as `firmware/uefi/build/GuardianEXP.efi`. The build also emits `BOOTX64.EFI`, the standard x86-64 removable-media fallback filename. Guardian EXP reads standard UEFI variables `BootOrder`, `BootCurrent`, `Boot####`, and `SecureBoot` through Runtime Services. It also enumerates handles that expose the UEFI Simple File System protocol and checks for Windows Boot Manager (`EFI/Microsoft/Boot/bootmgfw.efi`), systemd-boot (`EFI/systemd/systemd-bootx64.efi`), rEFInd (`EFI/refind/refind_x64.efi`), a fallback application (`EFI/BOOT/BOOTX64.EFI` on volumes other than the one currently running Guardian EXP), and `.efi` images in `EFI/Linux` (UKI candidates). Selected files are resolved with `FileDevicePath()` and handed off through UEFI `LoadImage()` and `StartImage()`. If a child application returns, Guardian EXP returns to its menu.
 
 Build on Ubuntu/Debian with GNU-EFI:
 
 ~~~bash
-sudo apt-get install build-essential binutils gnu-efi
-make -C firmware/uefi verify
+sudo apt-get install build-essential binutils gnu-efi qemu-system-x86 ovmf dosfstools mtools socat
+npm run build:uefi
+npm run test:uefi:qemu
 ~~~
 
-GitHub Actions builds the UEFI image in a separate job and uploads `bootguardian-uefi-x64` as a workflow artifact. The artifact is a development executable, not a firmware installer.
+GitHub Actions builds the UEFI image in a separate job, runs the isolated OVMF/QEMU chainload smoke test, and uploads both EFI filenames as the bootguardian-uefi-x64 workflow artifact. The artifact is a development executable, not a firmware installer. The QEMU test creates a temporary FAT image and OVMF variable store under /tmp; it never accesses the physical EFI partition or the host firmware NVRAM.
 
 Secure Boot is not bypassed or disabled. When Secure Boot is active, the firmware enforces its signature policy. The CI artifact is currently unsigned and must not be described as Secure-Boot-ready.
 
-The current prototype does not install files into an EFI System Partition, register or alter NVRAM entries, reorder BootOrder, write to disks, or create direct ISO boot entries. Those capabilities remain separate work and require backups, reviewed operations, and recovery paths.
+The current prototype does not install files into an EFI System Partition, register or alter NVRAM entries, reorder BootOrder, write to disks, boot arbitrary ISO files, or directly load a Linux kernel/initrd. EFI/Linux images are treated as UKI candidates and loaded as EFI applications; this is not the same as implementing a general Linux kernel/initrd boot path. These capabilities remain separate work and require backups, reviewed operations, and recovery paths.
 
 ## Portable mode
 
@@ -204,7 +205,7 @@ In particular, `drives-parse.test.ts` covers normalization and parsing of drive 
 
 ## Build installers
 
-Build targets are defined in `package.json`. All build scripts write their artifacts to `release/`:
+Build targets are defined in `package.json`. Desktop packaging scripts write their artifacts to `release/`. The native UEFI build writes GuardianEXP.efi and BOOTX64.EFI to `firmware/uefi/build/`:
 
 ~~~bash
 npm run dist:linux      # AppImage and .deb
@@ -240,3 +241,5 @@ Settings and logs use the operating-system application-data directory by default
 ## License
 
 No LICENSE file is currently present in this repository. The previous MIT label has been removed because the repository does not yet include a license granting reuse, modification, or redistribution rights. Add an appropriate LICENSE file before describing the project as MIT-licensed.
+
+[executed on device: LinuxMint (07d26072-608d-4638-ab1d-0e014f155998)]
