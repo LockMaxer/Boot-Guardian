@@ -1,4 +1,4 @@
-import type { BootSecurityStatus, GrubConfigResult, GrubIsoInput } from './boot'
+import type { BootSecurityStatus } from './boot'
 
 export type PlatformId = 'linux' | 'darwin' | 'win32'
 
@@ -382,7 +382,6 @@ export interface ProviderTestOutcome {
 export interface BootGuardianApi {
   getPlatform: () => Promise<PlatformId>
   inspectBoot: () => Promise<BootSecurityStatus>
-  buildGrubConfig: (input: GrubIsoInput, secureBootEnabled: boolean) => Promise<GrubConfigResult>
   /** Absolute path BootGuardian reads and writes settings and logs in. */
   getDataDir: () => Promise<string>
   collectDiagnostics: () => Promise<DiagnosticBundle>
