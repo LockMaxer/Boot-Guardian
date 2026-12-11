@@ -12,7 +12,7 @@ describe('GRUB ISO config builder', () => {
     expect(result.config).toContain("search --no-floppy --file --set=root '/ISO/linuxmint-22.3-cinnamon-64bit.iso'")
     expect(result.config).toContain('initrd (loop)/casper/initrd.lz')
     expect(result.config).toContain('insmod exfat')
-    expect(result.config).toContain('Secure Boot mode: disabled')
+    expect(result.config).toContain('Secure Boot: desativado')
     expect(result.secureBootNote).toContain('não')
   })
 
@@ -20,8 +20,8 @@ describe('GRUB ISO config builder', () => {
     const result = buildGrubIsoConfig({ distro: 'zorin', isoPath: '/ISO/Zorin-OS-18.2-Lite-64-bit.iso' }, true)
     expect(result.mode).toBe('secure-boot')
     expect(result.config).toContain('initrd (loop)/casper/initrd.zstd')
-    expect(result.config).toContain('Secure Boot mode: enabled')
-    expect(result.secureBootNote).toContain('NÃO desativa nem contorna')
+    expect(result.config).toContain('Secure Boot: ativado')
+    expect(result.secureBootNote).toContain('não desativa nem ignora')
     expect(result.secureBootNote).toContain('shim')
   })
 
@@ -33,7 +33,7 @@ describe('GRUB ISO config builder', () => {
   })
 
   it('rejects relative paths and shell/GRUB metacharacters', () => {
-    expect(() => buildGrubIsoConfig({ distro: 'mint', isoPath: 'ISO/linuxmint.iso' }, false)).toThrow(/caminho absoluto/)
+    expect(() => buildGrubIsoConfig({ distro: 'mint', isoPath: 'ISO/linuxmint.iso' }, false)).toThrow(/caminho completo da ISO/)
     expect(() => buildGrubIsoConfig({ distro: 'mint', isoPath: "/ISO/$(touch pwned).iso" }, false)).toThrow(/caracteres não permitidos/)
     expect(() => buildGrubIsoConfig({ distro: 'mint', isoPath: '/ISO/../root.iso' }, false)).toThrow(/caracteres não permitidos/)
   })
