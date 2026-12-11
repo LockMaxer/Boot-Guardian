@@ -1024,3 +1024,9 @@ input,select,textarea { border-color:rgba(110,145,184,.22); }
   .section-tabs { width:100%; }
   .section-tab { min-width:0; flex:1; padding-inline:8px; }
 }
+
+
+/* Read-only firmware boot order */
+.efi-boot-order { list-style: none; display: grid; gap: 8px; margin: 12px 0 0; padding: 0; }
+.efi-boot-order li { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius); background: rgba(255,255,255,.02); color: var(--text-dim); font-size: 12px; }
+.efi-order-number { display: grid; place-items: center; width: 24px; height: 24px; flex: 0 0 24px; border-radius: 8px; background: var(--bg-active); color: var(--text); font-weight: 700; }
