@@ -21,11 +21,11 @@ type DiagnosticSection = 'collect' | 'repair'
 type Phase = 'idle' | 'collecting' | 'collected' | 'analyzing' | 'analyzed' | 'running' | 'done'
 
 const NAV: { id: Tab; label: string; icon: string; description: string }[] = [
-  { id: 'overview', label: 'Visão geral', icon: 'grid', description: 'Estado do sistema e atalhos' },
-  { id: 'boot', label: 'Boot Manager', icon: 'boot', description: 'Inicialização, UEFI e GRUB' },
-  { id: 'diagnostics', label: 'Diagnóstico', icon: 'pulse', description: 'Análise e plano de reparo' },
-  { id: 'tools', label: 'Ferramentas', icon: 'tools', description: 'Discos, modo portátil e histórico' },
-  { id: 'settings', label: 'Configurações', icon: 'settings', description: 'Provedores e conexões de IA' },
+  { id: 'overview', label: 'Visão geral', icon: 'grid', description: 'Resumo do sistema e acesso rápido' },
+  { id: 'boot', label: 'Boot Manager', icon: 'boot', description: 'Carregadores, UEFI e opções de boot' },
+  { id: 'diagnostics', label: 'Diagnóstico', icon: 'pulse', description: 'Identificação de problemas e correções' },
+  { id: 'tools', label: 'Ferramentas', icon: 'tools', description: 'Unidades USB, modo portátil e histórico' },
+  { id: 'settings', label: 'Configurações', icon: 'settings', description: 'Conexões usadas nas análises' },
 ]
 
 function Glyph({ name }: { name: string }) {
@@ -43,7 +43,7 @@ function Glyph({ name }: { name: string }) {
 }
 
 function PageLoader() {
-  return <div className="page-loader"><span className="loader-ring" />Carregando área…</div>
+  return <div className="page-loader"><span className="loader-ring" />Preparando esta tela…</div>
 }
 
 function SectionTabs<T extends string>({ value, items, onChange }: { value: T; items: { id: T; label: string; hint?: string }[]; onChange: (id: T) => void }) {
@@ -144,7 +144,7 @@ export default function App() {
       <aside className="sidebar">
         <div className="brand-row">
           <div className="brand-mark">{APP_LOGO ? <img className="logo-image" src={APP_LOGO} alt="" /> : <span>BG</span>}</div>
-          {!collapsed && <div className="brand-copy"><strong>BootGuardian</strong><span>BOOT CONTROL CENTER</span></div>}
+          {!collapsed && <div className="brand-copy"><strong>BootGuardian</strong><span>CENTRAL DE INICIALIZAÇÃO</span></div>}
           <button className="sidebar-toggle" onClick={() => setCollapsed((v) => !v)} aria-label={collapsed ? 'Expandir menu' : 'Recolher menu'} title={collapsed ? 'Expandir menu' : 'Recolher menu'}><Glyph name="menu" /></button>
         </div>
 
@@ -174,7 +174,7 @@ export default function App() {
           <Suspense fallback={<PageLoader />}>
             {tab === 'overview' && <div className="page overview-page">
               <section className="overview-hero">
-                <div className="hero-content"><span className="hero-kicker">CENTRAL DE CONTROLE</span><h1>Seu sistema.<br /><em>Sua inicialização.</em></h1><p>Entenda o estado do boot, gerencie suas opções de inicialização e mantenha o sistema sob controle.</p><div className="hero-actions"><button className="btn btn-primary" onClick={() => setTab('boot')}>Abrir Boot Manager <Glyph name="chevron" /></button><button className="btn btn-quiet" onClick={() => setTab('diagnostics')}>Executar diagnóstico</button></div></div>
+                <div className="hero-content"><span className="hero-kicker">CENTRAL DE CONTROLE</span><h1>Seu sistema.<br /><em>Sua inicialização.</em></h1><p>Veja como o computador inicia, organize suas opções de boot e encontre ferramentas para resolver problemas de inicialização.</p><div className="hero-actions"><button className="btn btn-primary" onClick={() => setTab('boot')}>Abrir Boot Manager <Glyph name="chevron" /></button><button className="btn btn-quiet" onClick={() => setTab('diagnostics')}>Executar diagnóstico</button></div></div>
                 <div className="hero-orbit" aria-hidden="true"><div className="orbit-ring orbit-one" /><div className="orbit-ring orbit-two" /><div className="orbit-core"><Glyph name="boot" /></div><span className="orbit-node node-a" /><span className="orbit-node node-b" /><span className="orbit-node node-c" /></div>
               </section>
 
