@@ -30,7 +30,7 @@ $(SHARED_IMAGE): $(OBJECT)
 
 $(EFI_IMAGE): $(SHARED_IMAGE)
 	$(OBJCOPY) -j .text -j .sdata -j .data -j .dynamic -j .dynsym \
-		-j .rel -j .rela -j .reloc --target=efi-app-$(ARCH) $< $@
+		-j .rel -j .rela -j .reloc --output-target=efi-app-$(ARCH) $< $@
 
 verify: $(EFI_IMAGE)
 	file $(EFI_IMAGE)
