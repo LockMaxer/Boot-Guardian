@@ -111,6 +111,19 @@ export function BootManagerView() {
         <section className="card"><h2>Opções de inicialização do firmware</h2><p className="muted-note">Nenhuma entrada UEFI foi retornada pelo sistema. Isso não significa, por si só, que não existam outros carregadores instalados.</p></section>
       ) : null}
 
+      {status?.bootOrder.length ? (
+        <section className="card">
+          <div className="card-header"><div><h2>Ordem de inicialização</h2><p className="muted-note">Sequência informada pelo firmware UEFI. Esta tela não altera essa ordem.</p></div><span className="badge badge-strong">Somente leitura</span></div>
+          {status.currentBootEntry && <p className="muted-note">Entrada usada nesta inicialização: <strong>{status.efiEntries.find((entry) => entry.startsWith(status.currentBootEntry!)) ?? status.currentBootEntry}</strong></p>}
+          <ol className="efi-boot-order">{status.bootOrder.map((id, index) => {
+            const entry = status.efiEntries.find((item) => item.startsWith(id)) ?? `Entrada UEFI ${id}`
+            return <li key={id}><span className="efi-order-number">{index + 1}</span><span>{entry}</span>{id === status.currentBootEntry && <span className="badge badge-strong">Inicialização atual</span>}</li>
+          })}</ol>
+        </section>
+      ) : status?.firmwareMode === 'uefi' ? (
+        <section className="card"><h2>Ordem de inicialização</h2><p className="muted-note">O firmware não informou a ordem de boot nesta consulta.</p></section>
+      ) : null}
+
       <section className="card boot-config-card">
         <div className="card-header">
           <div><span className="eyebrow">MULTIBOOT E MÍDIAS</span><h2>Preparar inicialização por ISO</h2><p className="muted-note">Monte uma prévia de entrada para uma imagem ISO compatível com GRUB. Nada é gravado no computador.</p></div>
