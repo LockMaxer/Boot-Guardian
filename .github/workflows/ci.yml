@@ -44,3 +44,22 @@ jobs:
 
       - name: Build application
         run: npm run build
+
+  build-uefi:
+    name: Build native UEFI application
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Install GNU-EFI toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes build-essential binutils gnu-efi
+      - name: Build and validate Boot Guardian EFI image
+        run: make -C firmware/uefi verify
+      - name: Upload UEFI application
+        uses: actions/upload-artifact@v4
+        with:
+          name: bootguardian-uefi-x64
+          path: firmware/uefi/build/BOOTX64.EFI
+          if-no-files-found: error
