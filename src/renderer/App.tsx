@@ -10,15 +10,17 @@ import { RepairPlanView } from './components/RepairPlanView'
 import { AuditLogView } from './components/AuditLogView'
 import { DrivesView } from './components/DrivesView'
 import { PortableView } from './components/PortableView'
+import { BootManagerView } from './components/BootManagerView'
 import { providerStateMeta } from './components/ProviderStateChip'
 
-type Tab = 'dashboard' | 'diagnostics' | 'repair' | 'providers' | 'drives' | 'portable' | 'audit'
+type Tab = 'dashboard' | 'diagnostics' | 'repair' | 'boot' | 'providers' | 'drives' | 'portable' | 'audit'
 type Phase = 'idle' | 'collecting' | 'collected' | 'analyzing' | 'analyzed' | 'running' | 'done'
 
 const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: 'dashboard', label: 'Dashboard', icon: '⬡' },
   { id: 'diagnostics', label: 'Diagnostics', icon: '⚙' },
   { id: 'repair', label: 'Repair Plan', icon: '🛠' },
+  { id: 'boot', label: 'Boot Manager', icon: '⌁' },
   { id: 'providers', label: 'AI Providers', icon: '◈' },
   { id: 'drives', label: 'USB & Drives', icon: '▤' },
   { id: 'portable', label: 'Portable Mode', icon: '⏏' },
@@ -26,7 +28,7 @@ const TABS: { id: Tab; label: string; icon: string }[] = [
 ]
 
 export default function App() {
-  const [tab, setTab] = useState<Tab>('dashboard')
+  const [tab, setTab] = useState<Tab>('boot')
   const [platform, setPlatform] = useState<PlatformId>('linux')
   const [phase, setPhase] = useState<Phase>('idle')
   const [bundle, setBundle] = useState<DiagnosticBundle | null>(null)
@@ -190,6 +192,9 @@ export default function App() {
                 <button className="btn btn-primary" onClick={() => setTab('diagnostics')}>
                   Open Diagnostics & Repair Plan
                 </button>
+                <button className="btn btn-ghost" onClick={() => setTab('boot')}>
+                  Open Boot Manager
+                </button>
               </div>
             </div>
 
@@ -252,6 +257,8 @@ export default function App() {
             )}
           </div>
         )}
+
+        {tab === 'boot' && <BootManagerView />}
 
         {tab === 'providers' && (
           <div className="page">

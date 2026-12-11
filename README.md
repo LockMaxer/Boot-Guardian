@@ -17,6 +17,7 @@ BootGuardian is a desktop application for investigating boot and startup problem
 
 - **System diagnostics:** collects selected boot, startup, service, event-log, and operating-system information. Raw collector output is not shown in the UI; it is redacted before provider analysis. Collection is read-only and starts only after a usable provider connection has been validated.
 - **USB and external-drive inventory:** identifies removable devices, partitions, filesystems, capacity, mount state, and boot-related indicators. The inventory collector does not format, partition, mount, unmount, or write to drives.
+- **Boot Manager:** inspects UEFI/legacy mode, Secure Boot state, GRUB/shim availability, and firmware boot entries. Its GRUB ISO builder creates a reviewable configuration preview for common Linux ISO layouts, with separate Secure Boot guidance.
 - **AI provider configuration:** supports cloud providers, local model servers, and custom OpenAI-compatible endpoints. A provider is not considered connected until its credentials and selected model have been validated.
 - **Repair plans:** presents findings, possible causes, commands, risk levels, and rollback notes for review.
 - **Approval and audit:** commands require explicit approval; critical-risk actions require an additional confirmation. Actions are recorded in the audit log.
@@ -30,6 +31,7 @@ Nothing in the repair workflow is approved automatically.
 |---|---|---|
 | Boot and startup diagnostics | Collects selected operating-system, boot, service, startup, and event information. | Collection is read-only; analysis is user-initiated and requires a validated provider. |
 | USB and external drives | Lists removable devices, partitions, filesystems, capacities, and mount state. | Inventory does not mount, unmount, format, partition, or write to a device. |
+| Boot Manager | Read-only UEFI/Secure Boot inspection, GRUB and shim detection, firmware entry names, and a GRUB ISO config preview for Mint, Zorin, Ubuntu, Debian, and custom Casper layouts. | Does not install bootloaders, alter Secure Boot, write EFI/NVRAM, or modify disks. Secure Boot ISO loopback compatibility depends on signed components and distribution lockdown policy. |
 | AI providers | Supports built-in provider presets and custom OpenAI-compatible endpoints, with explicit connection validation. | A preset is not an authenticated connection; the user's endpoint, model, and credentials must validate. |
 | Repair planning | Displays findings, suggested commands, risk levels, and rollback notes. | A proposal is not executed automatically. Every command requires approval; critical-risk commands require additional confirmation. |
 | Security and privacy | Uses validated IPC inputs, a restricted preload bridge, credential isolation, diagnostic redaction, and an audit log. | Destructive disk/partition operations and selected boot-configuration changes are blocked by application rules. |
@@ -63,7 +65,7 @@ npm run typecheck
 npm run build
 ~~~
 
-The current default-branch test suite contains **422 tests across 24 files**. Drive-discovery tests use fixtures; they do not require a physical USB drive and do not modify real storage devices.
+The test suite includes GRUB ISO config validation and Secure Boot safety-note checks alongside the existing diagnostics, drive, provider, and IPC coverage. Drive-discovery tests use fixtures; they do not require a physical USB drive and do not modify real storage devices.
 
 ## AI providers
 
@@ -114,6 +116,12 @@ The drive inventory is intended for identification and inspection. It reports de
 
 The collector uses platform-specific system information sources on Linux, Windows, and macOS. It does not attempt to repair a drive or change its partition layout. A device that is not mounted remains unmounted; BootGuardian does not mount it automatically.
 
+## Boot Manager
+
+The Boot Manager page performs read-only inspection of firmware mode, Secure Boot state, GRUB/shim availability, and visible UEFI firmware entry names. On Linux it uses `mokutil`, GRUB version reporting, EFI variables as a fallback, and `efibootmgr -v`; on Windows it uses read-only PowerShell and BCD queries. macOS reports Apple Startup Security as outside the GRUB workflow.
+
+The GRUB ISO builder generates a configuration preview for Linux Mint, Zorin OS, Ubuntu, Debian Installer, and a custom Casper-style ISO. It validates ISO paths and does not execute the generated text. The Secure Boot switch changes the guidance shown with the preview; it does not disable Secure Boot, sign files, install shim/GRUB, update NVRAM, or write to a USB drive. A signed shim and signed GRUB are required for a Secure Boot chain, and ISO loopback may be blocked by GRUB lockdown or distribution-specific kernel verification. Always validate a generated menu on disposable media before relying on it.
+
 ## Portable mode
 
 Portable execution and portable data storage are separate settings:
@@ -161,7 +169,7 @@ See [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) for source links and usage 
 
 ## Test suite
 
-The current default-branch suite passes **422 tests across 24 files**. The CI workflow runs this suite on Node.js 22 and 24, then performs TypeScript validation and a production build.
+The current suite is verified by the local test run recorded with each project update; see CI for the current branch result. The CI workflow runs this suite on Node.js 22 and 24, then performs TypeScript validation and a production build.
 
 Run the checks locally:
 

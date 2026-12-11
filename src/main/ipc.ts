@@ -25,6 +25,8 @@ import { parseRepairPlan } from './ai/parse'
 import { JsonlAuditLog } from './storage/audit'
 import { scanExternalDrives } from './drives'
 import { getPortableStatus, resolveDataDir } from './portable'
+import { inspectBootSecurity } from './boot/inspect'
+import { buildGrubIsoConfig } from './boot/grub-config'
 import * as s from './validation/ipc-schemas'
 
 /**
@@ -80,6 +82,13 @@ async function auditSafe(entry: Record<string, unknown>): Promise<void> {
 
 export function registerIpcHandlers(): void {
   ipcMain.handle('bg:platform', async (): Promise<PlatformId> => process.platform as PlatformId)
+
+  // Boot inspection is read-only. The config builder returns text only; it never writes EFI, NVRAM or disks.
+  ipcMain.handle('bg:inspect-boot', async () => inspectBootSecurity())
+  ipcMain.handle('bg:build-grub-config', async (_event, raw: unknown) => {
+    const { input, secureBootEnabled } = s.grubConfigSchema.parse(raw)
+    return buildGrubIsoConfig(input, secureBootEnabled)
+  })
 
   ipcMain.handle('bg:portable-status', async (): Promise<PortableStatus> => getPortableStatus())
 
