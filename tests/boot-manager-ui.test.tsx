@@ -10,7 +10,7 @@ describe('BootManagerView', () => {
     expect(html).toContain('BOOTX64.EFI')
     expect(html).toContain('independente do GRUB')
     expect(html).toContain('Secure Boot')
-    expect(html).toContain('não altera a ordem de inicialização')
+    expect(html).toContain('Alterações no firmware')
     expect(html).not.toContain('Preparar inicialização por ISO')
     expect(html).not.toContain('Gerar prévia do menu')
   })
