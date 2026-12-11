@@ -35,7 +35,7 @@ export async function inspectBootSecurity(): Promise<BootSecurityStatus> {
   const warnings: string[] = []
   let firmwareMode: FirmwareMode = 'unknown'
   let secureBoot: SecureBootState = 'unsupported'
-  let bootloader = 'Unknown'
+  let bootloader = 'Não identificado'
   let grubAvailable = false
   let grubVersion: string | undefined
   let shimAvailable = false
@@ -56,10 +56,10 @@ export async function inspectBootSecurity(): Promise<BootSecurityStatus> {
     ].map(exists))).some(Boolean)
     const entries = await runCapture('efibootmgr', ['-v'], { timeoutMs: 5000 })
     if (entries.exitCode === 0) efiEntries = efiEntryNames(entries.stdout)
-    bootloader = grubAvailable ? 'GRUB' : 'Not detected'
-    if (secureBoot === 'enabled' && !shimAvailable) warnings.push('Secure Boot is enabled, but a known shim loader was not found in the standard locations. This does not prove that no signed loader exists.')
-    if (secureBoot === 'unknown') warnings.push('The Secure Boot state could not be read. Check firmware settings before changing boot files.')
-    if (firmwareMode === 'legacy-bios') warnings.push('The current session was not started in UEFI mode; Secure Boot status is not available from this environment.')
+    bootloader = grubAvailable ? 'GRUB' : 'Não identificado'
+    if (secureBoot === 'enabled' && !shimAvailable) warnings.push('O Secure Boot está ativado, mas nenhum arquivo shim conhecido foi encontrado nos locais consultados. Isso não confirma que não exista outro carregador assinado.')
+    if (secureBoot === 'unknown') warnings.push('Não foi possível consultar o estado do Secure Boot. Confira as informações do firmware antes de alterar arquivos de inicialização.')
+    if (firmwareMode === 'legacy-bios') warnings.push('Esta sessão não foi iniciada em modo UEFI. Por isso, o estado do Secure Boot não está disponível nesta consulta.')
   } else if (platform === 'win32') {
     const result = await runCapture('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', "try { if (Confirm-SecureBootUEFI) { 'enabled' } else { 'disabled' } } catch { 'unsupported' }"] , { timeoutMs: 8000 })
     const state = result.stdout.trim().toLowerCase()
@@ -70,12 +70,12 @@ export async function inspectBootSecurity(): Promise<BootSecurityStatus> {
     const bcd = await runCapture('bcdedit.exe', ['/enum', 'firmware'], { timeoutMs: 8000 })
     efiEntries = efiEntryNames(bcd.stdout)
     bootloader = 'Windows Boot Manager'
-    warnings.push('GRUB installation and EFI changes are not performed by this read-only inspection.')
+    warnings.push('Esta consulta identifica informações do Windows e do firmware. A instalação do GRUB e as alterações nas entradas EFI ainda não estão disponíveis.')
   } else {
     firmwareMode = 'unknown'
     secureBoot = 'unsupported'
-    bootloader = 'Apple Startup Security'
-    warnings.push('Apple Startup Security is managed by the Mac startup security utility; this application does not change it.')
+    bootloader = 'Segurança de Inicialização da Apple'
+    warnings.push('As opções de segurança de inicialização do Mac são gerenciadas pelos utilitários da Apple e não são alteradas pelo Boot Guardian.')
   }
 
   return {
