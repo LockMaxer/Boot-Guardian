@@ -17,7 +17,7 @@ BootGuardian is a desktop application for managing and investigating boot and st
 
 - **System diagnostics:** collects selected boot, startup, service, event-log, and operating-system information. Raw collector output is not shown in the UI; it is redacted before provider analysis. Collection is read-only and starts only after a usable provider connection has been validated.
 - **USB and external-drive inventory:** identifies removable devices, partitions, filesystems, capacity, mount state, and boot-related indicators. The inventory collector does not format, partition, mount, unmount, or write to drives.
-- **Boot Manager:** inspects UEFI/legacy mode, Secure Boot state, GRUB/shim availability, and firmware boot entries. Its GRUB ISO builder creates a reviewable configuration preview for common Linux ISO layouts, with separate Secure Boot guidance.
+- **Boot Manager:** inspects UEFI/legacy mode, Secure Boot state, GRUB/shim availability, firmware boot entries, the current UEFI entry, and the configured boot order. Its GRUB ISO builder creates a reviewable configuration preview for common Linux ISO layouts, with separate Secure Boot guidance.
 - **AI provider configuration:** supports cloud providers, local model servers, and custom OpenAI-compatible endpoints. A provider is not considered connected until its credentials and selected model have been validated.
 - **Repair plans:** presents findings, possible causes, commands, risk levels, and rollback notes for review.
 - **Approval and audit:** commands require explicit approval; critical-risk actions require an additional confirmation. Actions are recorded in the audit log.
@@ -31,7 +31,7 @@ Nothing in the repair workflow is approved automatically.
 |---|---|---|
 | Boot and startup diagnostics | Collects selected operating-system, boot, service, startup, and event information. | Collection is read-only; analysis is user-initiated and requires a validated provider. |
 | USB and external drives | Lists removable devices, partitions, filesystems, capacities, and mount state. | Inventory does not mount, unmount, format, partition, or write to a device. |
-| Boot Manager | Read-only UEFI/Secure Boot inspection, GRUB and shim detection, firmware entry names, and a GRUB ISO config preview for Mint, Zorin, Ubuntu, Debian, and custom Casper layouts. | Does not install bootloaders, alter Secure Boot, write EFI/NVRAM, or modify disks. Secure Boot ISO loopback compatibility depends on signed components and distribution lockdown policy. |
+| Boot Manager | Read-only UEFI/Secure Boot inspection, GRUB and shim detection, firmware entry names, current boot entry, configured UEFI boot order, and a GRUB ISO config preview for Mint, Zorin, Ubuntu, Debian, and custom Casper layouts. | Does not install bootloaders, alter Secure Boot, write EFI/NVRAM, or modify disks. Secure Boot ISO loopback compatibility depends on signed components and distribution lockdown policy. |
 | AI providers | Supports built-in provider presets and custom OpenAI-compatible endpoints, with explicit connection validation. | A preset is not an authenticated connection; the user's endpoint, model, and credentials must validate. |
 | Repair planning | Displays findings, suggested commands, risk levels, and rollback notes. | A proposal is not executed automatically. Every command requires approval; critical-risk commands require additional confirmation. |
 | Security and privacy | Uses validated IPC inputs, a restricted preload bridge, credential isolation, diagnostic redaction, and an audit log. | Destructive disk/partition operations and selected boot-configuration changes are blocked by application rules. |
@@ -124,7 +124,7 @@ The interface is designed around a single boot-management workspace, a concise s
 
 ## Boot Manager
 
-The Boot Manager page performs read-only inspection of firmware mode, Secure Boot state, GRUB/shim availability, and visible UEFI firmware entry names. On Linux it uses `mokutil`, GRUB version reporting, EFI variables as a fallback, and `efibootmgr -v`; on Windows it uses read-only PowerShell and BCD queries. macOS reports Apple Startup Security as outside the GRUB workflow.
+The Boot Manager page performs read-only inspection of firmware mode, Secure Boot state, GRUB/shim availability, visible UEFI firmware entry names, the entry used for the current session, and the order configured in UEFI NVRAM. On Linux it uses `mokutil`, GRUB version reporting, EFI variables as a fallback, and `efibootmgr -v`; on Windows it uses read-only PowerShell and BCD queries. macOS reports Apple Startup Security as outside the GRUB workflow.
 
 The GRUB ISO builder generates a configuration preview for Linux Mint, Zorin OS, Ubuntu, Debian Installer, and a custom Casper-style ISO. It validates ISO paths and does not execute the generated text. The Secure Boot switch changes the guidance shown with the preview; it does not disable Secure Boot, sign files, install shim/GRUB, update NVRAM, or write to a USB drive. A signed shim and signed GRUB are required for a Secure Boot chain, and ISO loopback may be blocked by GRUB lockdown or distribution-specific kernel verification. Always validate a generated menu on disposable media before relying on it.
 
