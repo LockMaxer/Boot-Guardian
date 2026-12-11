@@ -43,7 +43,7 @@ export function BootManagerView() {
         <div>
           <p className="eyebrow">GERENCIADOR PRÓPRIO DE INICIALIZAÇÃO</p>
           <h1>Boot Manager</h1>
-          <p className="muted-note">O Boot Guardian está desenvolvendo seu próprio aplicativo UEFI, independente do GRUB, para apresentar e iniciar sistemas já registrados no firmware.</p>
+          <p className="muted-note">O Guardian EXP é o carregador UEFI próprio do Boot Guardian. Ele lista entradas do firmware e procura carregadores EFI conhecidos nas partições legíveis.</p>
         </div>
         <button className="btn btn-ghost" onClick={() => void refresh()} disabled={loading}>
           {loading ? 'Verificando…' : '↻ Atualizar informações'}
@@ -69,20 +69,20 @@ export function BootManagerView() {
         <div className="card-header">
           <div>
             <span className="eyebrow">CARREGADOR NATIVO</span>
-            <h2>Boot Guardian UEFI</h2>
-            <p className="muted-note">Aplicativo independente compilado como imagem EFI x86_64 (BOOTX64.EFI).</p>
+            <h2>Guardian EXP</h2>
+            <p className="muted-note">Aplicativo UEFI independente x86_64, compilado como GuardianEXP.efi e disponibilizado também como BOOTX64.EFI para mídia removível.</p>
           </div>
           <span className="badge badge-strong">Em desenvolvimento</span>
         </div>
         <div className="boot-status-grid">
           <StatusCard label="Formato" value="UEFI PE/COFF" />
           <StatusCard label="Arquitetura inicial" value="x86_64" />
-          <StatusCard label="Dependência do GRUB" value="Nenhuma" />
+          <StatusCard label="Carregador próprio" value="Guardian EXP" />
           <StatusCard label="Alterações no firmware" value="Desativadas" />
         </div>
         <div className="boot-guidance">
           <strong>Como funciona</strong>
-          <p>O executável lê BootOrder, BootCurrent e as opções Boot#### diretamente pelas variáveis padronizadas UEFI. Você escolhe uma entrada e o Boot Guardian solicita ao firmware que carregue esse executável EFI. Ele não reescreve as entradas nem altera a ordem de inicialização.</p>
+          <p>O executável lê BootOrder, BootCurrent e as opções Boot####, além de procurar Windows Boot Manager, systemd-boot, rEFInd, aplicações EFI de fallback e arquivos .efi em EFI/Linux (candidatos a UKI). A seleção é carregada por LoadImage()/StartImage() do firmware. O Guardian EXP não altera NVRAM, BootOrder, discos ou partições.</p>
         </div>
         <div className="boot-guidance boot-guidance-warn">
           <strong>Secure Boot</strong>
@@ -119,12 +119,13 @@ export function BootManagerView() {
       <section className="card boot-boundary">
         <h2>Limites desta versão</h2>
         <ul>
-          <li>O núcleo UEFI próprio consulta as entradas de boot e encaminha a seleção para um executável existente.</li>
+          <li>O núcleo UEFI consulta as entradas do firmware e procura carregadores conhecidos em partições com Simple File System.</li>
+          <li>Arquivos .efi encontrados em EFI/Linux são apresentados como candidatos a UKI e carregados como aplicações EFI.</li>
           <li>Esta entrega não instala o Boot Guardian na partição EFI nem o registra na NVRAM.</li>
-          <li>Não cria entradas para ISOs diretamente; a descoberta de sistemas e mídias será uma camada posterior.</li>
+          <li>Não inicializa diretamente um kernel Linux com initrd, não interpreta qualquer ISO e não instala carregadores no disco.</li>
           <li>Não altera Secure Boot, chaves de confiança, discos ou partições.</li>
         </ul>
-        <p className="muted-note">A prioridade é validar o carregador UEFI e o retorno seguro ao menu antes de desenvolver instalação, backup e gerenciamento persistente.</p>
+        <p className="muted-note">A descoberta e o carregamento de aplicações EFI foram exercitados em UEFI virtual. Instalação persistente e inicialização direta de kernel/initrd ainda não fazem parte desta versão.</p>
       </section>
 
       {status && <p className="muted-note boot-checked">Última verificação: {new Date(status.checkedAt).toLocaleString('pt-BR')} · nenhuma alteração foi feita no sistema.</p>}

@@ -809,7 +809,6 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: non
 .boot-guidance-warn { background: rgba(249, 226, 175, .08); border-left-color: var(--yellow); }
 .boot-guidance strong { font-size: 12px; }
 .boot-guidance p { font-size: 12px; margin-top: 4px; }
-.grub-output { font-family: var(--font-mono); font-size: 12px; line-height: 1.6; color: var(--green); min-height: 190px; }
 .boot-boundary { margin: 0; }
 .boot-boundary ul, .efi-entry-list { margin: 0 0 0 18px; font-size: 12px; color: var(--text-dim); }
 .boot-boundary li, .efi-entry-list li { margin: 5px 0; }
@@ -995,7 +994,6 @@ input,select,textarea { border-color:rgba(110,145,184,.22); }
 .boot-page .boot-config-card .card-header h2 { font-size:17px; }
 .boot-page .boot-warning { border-left-color:var(--yellow); }
 .boot-page .boot-boundary { background:rgba(17,26,45,.7); }
-.boot-page .grub-output { background:#081321; border-color:rgba(100,200,232,.16); color:#9be4d1; }
 .boot-page .muted-note { color:#8da3bd; }
 .boot-page .page-heading-row .btn { display:inline-flex; align-items:center; gap:7px; }
 

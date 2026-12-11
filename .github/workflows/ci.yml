@@ -54,12 +54,14 @@ jobs:
       - name: Install GNU-EFI toolchain
         run: |
           sudo apt-get update
-          sudo apt-get install --yes build-essential binutils gnu-efi
-      - name: Build and validate Boot Guardian EFI image
-        run: make -C firmware/uefi verify
+          sudo apt-get install --yes build-essential binutils gnu-efi qemu-system-x86 ovmf dosfstools mtools socat
+      - name: Build and validate Guardian EXP
+        run: npm run build:uefi
+      - name: Run isolated OVMF/QEMU chainload test
+        run: npm run test:uefi:qemu
       - name: Upload UEFI application
         uses: actions/upload-artifact@v4
         with:
           name: bootguardian-uefi-x64
-          path: firmware/uefi/build/BOOTX64.EFI
+          path: firmware/uefi/build/*.efi
           if-no-files-found: error
