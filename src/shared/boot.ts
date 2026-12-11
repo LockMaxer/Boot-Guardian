@@ -13,6 +13,8 @@ export interface BootSecurityStatus {
   grubVersion?: string
   shimAvailable: boolean
   efiEntries: string[]
+  bootOrder: string[]
+  currentBootEntry: string | null
   warnings: string[]
 }
 
