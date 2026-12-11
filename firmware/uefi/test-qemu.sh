@@ -46,6 +46,7 @@ build_child() {
     -j .reloc --output-target=efi-app-x86_64 "$TMP/$name.so" "$TMP/$name.efi"
 }
 build_child ChildWindows -DCHILD_WINDOWS_TEST=1
+build_child ChildSystemd -DCHILD_SYSTEMD_TEST=1
 build_child ChildOther
 
 truncate -s 64M "$ESP"
@@ -55,7 +56,7 @@ for dir in EFI EFI/BOOT EFI/Microsoft EFI/Microsoft/Boot EFI/systemd EFI/refind 
 done
 mcopy -i "$ESP" "$UEFI_DIR/build/GuardianEXP.efi" ::/EFI/BOOT/BOOTX64.EFI
 mcopy -i "$ESP" "$TMP/ChildWindows.efi" ::/EFI/Microsoft/Boot/bootmgfw.efi
-mcopy -i "$ESP" "$TMP/ChildOther.efi" ::/EFI/systemd/systemd-bootx64.efi
+mcopy -i "$ESP" "$TMP/ChildSystemd.efi" ::/EFI/systemd/systemd-bootx64.efi
 mcopy -i "$ESP" "$TMP/ChildOther.efi" ::/EFI/refind/refind_x64.efi
 mcopy -i "$ESP" "$TMP/ChildOther.efi" ::/EFI/Linux/test-uki.efi
 for index in 2 3 4 5 6 7; do
@@ -65,7 +66,8 @@ cp "$OVMF_VARS" "$VARS"
 
 # This uses a disposable OVMF variable store and a temporary FAT disk only.
 # In the standard OVMF profile BootCurrent is the USB entry. This fixture has
-# 17 entries: 15 Down keys scroll to the end, then 9 Up keys select Windows.
+# Scroll through the 17-entry fixture to the first discovered application.
+# After the Windows test child returns, one Down selects systemd-boot.
 qemu-system-x86_64 -machine q35 -m 512 -cpu qemu64 \
   -drive if=pflash,format=raw,readonly=on,file="$OVMF_CODE" \
   -drive if=pflash,format=raw,file="$VARS" \
@@ -93,18 +95,23 @@ for key in $(seq 1 9); do
 done
 printf 'sendkey ret\n' | socat - "UNIX-CONNECT:$MONITOR" >/dev/null 2>&1
 sleep 2
+# If StartImage did not return to the Guardian menu, this second selection
+# cannot run. The selected row remains Windows, so one Down reaches systemd-boot.
+printf 'sendkey down\n' | socat - "UNIX-CONNECT:$MONITOR" >/dev/null 2>&1
+sleep 0.3
+printf 'sendkey ret\n' | socat - "UNIX-CONNECT:$MONITOR" >/dev/null 2>&1
+sleep 2
 
 kill "$QEMU_PID" 2>/dev/null || true
 wait "$QEMU_PID" 2>/dev/null || true
 QEMU_PID=""
 
 if mtype -i "$ESP" ::/guardian-exp-qemu-windows.ok 2>/dev/null | grep -q 'GUARDIAN_EXP_CHILD_OK' &&
+   mtype -i "$ESP" ::/guardian-exp-qemu-systemd.ok 2>/dev/null | grep -q 'GUARDIAN_EXP_CHILD_OK' &&
    ! mtype -i "$ESP" ::/guardian-exp-qemu-other.ok 2>/dev/null | grep -q 'GUARDIAN_EXP_CHILD_OK'; then
-  echo "PASS: Guardian EXP selected Windows Boot Manager specifically; its unique EFI child ran and competing test children did not."
+  echo "PASS: Guardian EXP chainloaded Windows Boot Manager, returned to its menu, then chainloaded systemd-boot; both unique markers were confirmed."
 else
-  echo "FAIL: the Windows-specific EFI child was not selected (or a competing child ran). Check OVMF boot-entry ordering and QEMU output." >&2
+  echo "FAIL: Windows/systemd chainloading or return-to-menu sequence did not complete. Check OVMF boot-entry ordering and QEMU output." >&2
   cat "$TMP/qemu.log" >&2
   exit 1
 fi
-
-[executed on device: LinuxMint (07d26072-608d-4638-ab1d-0e014f155998)]

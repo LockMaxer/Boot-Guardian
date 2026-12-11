@@ -134,7 +134,7 @@ npm run build:uefi
 npm run test:uefi:qemu
 ~~~
 
-GitHub Actions builds the UEFI image in a separate job, runs the isolated OVMF/QEMU chainload smoke test, and uploads both EFI filenames as the bootguardian-uefi-x64 workflow artifact. The artifact is a development executable, not a firmware installer. The QEMU test creates a temporary FAT image and OVMF variable store under /tmp; it never accesses the physical EFI partition or the host firmware NVRAM.
+GitHub Actions builds the UEFI image in a separate job, runs the isolated OVMF/QEMU chainload test, and uploads both EFI filenames as the bootguardian-uefi-x64 workflow artifact. The artifact is a development executable, not a firmware installer. The QEMU test creates a temporary FAT image and a disposable OVMF variable store under /tmp; it never accesses the physical EFI partition or host firmware NVRAM. Its test-only EFI applications write distinct markers: the test selects the Windows Boot Manager path, verifies that child ran, confirms that control returned to the Guardian EXP menu, then selects systemd-boot and verifies a second child ran. This validates the two chainload paths and menu resumption using test applications; it does not claim to boot a real Windows or Linux installation.
 
 Secure Boot is not bypassed or disabled. When Secure Boot is active, the firmware enforces its signature policy. The CI artifact is currently unsigned and must not be described as Secure-Boot-ready.
 
@@ -241,5 +241,3 @@ Settings and logs use the operating-system application-data directory by default
 ## License
 
 No LICENSE file is currently present in this repository. The previous MIT label has been removed because the repository does not yet include a license granting reuse, modification, or redistribution rights. Add an appropriate LICENSE file before describing the project as MIT-licensed.
-
-[executed on device: LinuxMint (07d26072-608d-4638-ab1d-0e014f155998)]

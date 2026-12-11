@@ -556,5 +556,3 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image_handle, EFI_SYSTEM_TABLE *system_tab
     do { status = RunMenu(); } while (status == EFI_NOT_READY);
     return status;
 }
-
-[executed on device: LinuxMint (07d26072-608d-4638-ab1d-0e014f155998)]

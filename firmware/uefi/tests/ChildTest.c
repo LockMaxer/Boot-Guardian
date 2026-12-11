@@ -14,6 +14,8 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image_handle, EFI_SYSTEM_TABLE *system_tab
     EFI_FILE_HANDLE marker = NULL;
 #ifdef CHILD_WINDOWS_TEST
     CHAR16 marker_path[] = L"\\guardian-exp-qemu-windows.ok";
+#elif defined(CHILD_SYSTEMD_TEST)
+    CHAR16 marker_path[] = L"\\guardian-exp-qemu-systemd.ok";
 #else
     CHAR16 marker_path[] = L"\\guardian-exp-qemu-other.ok";
 #endif
@@ -41,5 +43,3 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image_handle, EFI_SYSTEM_TABLE *system_tab
     uefi_call_wrapper(root->Close, 1, root);
     return status;
 }
-
-[executed on device: LinuxMint (07d26072-608d-4638-ab1d-0e014f155998)]
