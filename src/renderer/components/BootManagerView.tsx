@@ -2,15 +2,15 @@ import { useCallback, useEffect, useState } from 'react'
 import type { BootSecurityStatus, GrubConfigResult, GrubDistro } from '../../shared/boot'
 
 const SECURE_LABEL: Record<BootSecurityStatus['secureBoot'], string> = {
-  enabled: 'Enabled',
-  disabled: 'Disabled',
-  unsupported: 'Not supported here',
-  unknown: 'Unknown'
+  enabled: 'Ativado',
+  disabled: 'Desativado',
+  unsupported: 'Não disponível',
+  unknown: 'Não foi possível verificar'
 }
 const FIRMWARE_LABEL: Record<BootSecurityStatus['firmwareMode'], string> = {
   uefi: 'UEFI',
-  'legacy-bios': 'Legacy BIOS',
-  unknown: 'Unknown'
+  'legacy-bios': 'BIOS legado',
+  unknown: 'Não identificado'
 }
 
 function StatusCard({ label, value, tone = '' }: { label: string; value: string; tone?: string }) {
@@ -62,7 +62,7 @@ export function BootManagerView() {
       await navigator.clipboard.writeText(generated.config)
       setCopied(true)
     } catch {
-      setError('Clipboard indisponível. Selecione e copie o texto da configuração manualmente.')
+      setError('Não foi possível copiar automaticamente. Você ainda pode selecionar e copiar o texto abaixo.')
     }
   }
 
@@ -72,37 +72,52 @@ export function BootManagerView() {
     <div className="page boot-page">
       <header className="page-heading-row">
         <div>
-          <p className="eyebrow">AMBIENTE DE INICIALIZAÇÃO</p>
+          <p className="eyebrow">INICIALIZAÇÃO DO COMPUTADOR</p>
           <h1>Boot Manager</h1>
-          <p className="muted-note">Visão do firmware, segurança de inicialização e ferramentas GRUB.</p>
+          <p className="muted-note">Confira como o computador inicia, veja os carregadores encontrados e prepare opções para iniciar outros sistemas.</p>
         </div>
         <button className="btn btn-ghost" onClick={() => void refresh()} disabled={loading}>
-          {loading ? 'Checking…' : '↻ Refresh status'}
+          {loading ? 'Verificando…' : '↻ Atualizar informações'}
         </button>
       </header>
 
-      {error && <div className="error-banner boot-error">{error}</div>}
+      {error && <div className="error-banner boot-error" role="alert">{error}</div>}
 
-      <section className="boot-status-grid" aria-label="Boot status">
-        <StatusCard label="Firmware" value={loading ? 'Verificando…' : FIRMWARE_LABEL[status?.firmwareMode ?? 'unknown']} />
-        <StatusCard label="Secure Boot" value={loading ? 'Verificando…' : SECURE_LABEL[status?.secureBoot ?? 'unknown']} tone={secureTone} />
-        <StatusCard label="Bootloader" value={loading ? 'Verificando…' : status?.bootloader ?? 'Unknown'} />
-        <StatusCard label="GRUB" value={loading ? 'Verificando…' : status?.grubAvailable ? 'Available' : 'Not detected'} tone={status?.grubAvailable ? 'tone-good' : ''} />
+      <section aria-labelledby="boot-status-title">
+        <div className="section-title-row">
+          <div><span className="eyebrow">LEITURA DO SISTEMA</span><h2 id="boot-status-title">Como está a inicialização</h2></div>
+          <span className="muted-note">Consulta somente leitura</span>
+        </div>
+        <div className="boot-status-grid" aria-label="Resumo da inicialização">
+          <StatusCard label="Modo de firmware" value={loading ? 'Verificando…' : FIRMWARE_LABEL[status?.firmwareMode ?? 'unknown']} />
+          <StatusCard label="Secure Boot" value={loading ? 'Verificando…' : SECURE_LABEL[status?.secureBoot ?? 'unknown']} tone={secureTone} />
+          <StatusCard label="Carregador detectado" value={loading ? 'Verificando…' : status?.bootloader ?? 'Não identificado'} />
+          <StatusCard label="GRUB" value={loading ? 'Verificando…' : status?.grubAvailable ? 'Encontrado' : 'Não encontrado'} tone={status?.grubAvailable ? 'tone-good' : ''} />
+        </div>
       </section>
 
-      {status?.grubVersion && <p className="muted-note boot-version">{status.grubVersion}</p>}
+      {status?.grubVersion && <p className="muted-note boot-version">Versão identificada: {status.grubVersion}</p>}
 
       {status?.warnings.map((warning) => (
-        <div className="card boot-warning" key={warning}><strong>Aviso</strong><p>{warning}</p></div>
+        <div className="card boot-warning" key={warning}><strong>Atenção</strong><p>{warning}</p></div>
       ))}
+
+      {status?.efiEntries.length ? (
+        <section className="card">
+          <div className="card-header"><div><h2>Opções de inicialização do firmware</h2><p className="muted-note">Nomes das entradas UEFI encontradas neste computador.</p></div><span className="badge badge-strong">Somente leitura</span></div>
+          <ul className="efi-entry-list">{status.efiEntries.map((entry) => <li key={entry}>{entry}</li>)}</ul>
+        </section>
+      ) : status && status.firmwareMode === 'uefi' ? (
+        <section className="card"><h2>Opções de inicialização do firmware</h2><p className="muted-note">Nenhuma entrada UEFI foi retornada pelo sistema. Isso não significa, por si só, que não existam outros carregadores instalados.</p></section>
+      ) : null}
 
       <section className="card boot-config-card">
         <div className="card-header">
-          <div><h2>Gerador de menu GRUB para ISO</h2><p className="muted-note">Cria uma prévia revisável. Não instala o GRUB nem altera unidades.</p></div>
-          <span className="badge badge-strong">Somente prévia</span>
+          <div><span className="eyebrow">MULTIBOOT E MÍDIAS</span><h2>Preparar inicialização por ISO</h2><p className="muted-note">Monte uma prévia de entrada para uma imagem ISO compatível com GRUB. Nada é gravado no computador.</p></div>
+          <span className="badge badge-strong">Prévia</span>
         </div>
         <div className="form-grid">
-          <label>Distribuição
+          <label>Qual sistema está na ISO?
             <select value={distro} onChange={(event) => {
               const next = event.target.value as GrubDistro
               setDistro(next)
@@ -110,60 +125,56 @@ export function BootManagerView() {
               if (next === 'zorin') { setIsoPath('/ISO/Zorin-OS-18.2-Lite-64-bit.iso'); setTitle('Zorin OS 18.2 Lite') }
               if (next === 'ubuntu') { setIsoPath('/ISO/ubuntu.iso'); setTitle('Ubuntu') }
               if (next === 'debian') { setIsoPath('/ISO/debian.iso'); setTitle('Debian') }
-              if (next === 'custom') { setIsoPath('/ISO/custom.iso'); setTitle('Custom Linux ISO') }
+              if (next === 'custom') { setIsoPath('/ISO/custom.iso'); setTitle('Minha distribuição Linux') }
               setGenerated(null)
             }}>
-              <option value="mint">Linux Mint (Casper)</option>
-              <option value="zorin">Zorin OS (Casper)</option>
-              <option value="ubuntu">Ubuntu (Casper)</option>
+              <option value="mint">Linux Mint</option>
+              <option value="zorin">Zorin OS</option>
+              <option value="ubuntu">Ubuntu</option>
               <option value="debian">Debian Installer</option>
-              <option value="custom">ISO Casper personalizada</option>
+              <option value="custom">Outra ISO compatível com Casper</option>
             </select>
           </label>
-          <label>Nome no menu
+          <label>Nome que aparecerá no menu
             <input value={title} onChange={(event) => setTitle(event.target.value)} maxLength={100} />
           </label>
-          <label className="full-width">Caminho da ISO na unidade
+          <label className="full-width">Onde está o arquivo ISO?
             <input value={isoPath} onChange={(event) => setIsoPath(event.target.value)} placeholder="/ISO/linuxmint.iso" spellCheck={false} />
+            <small className="muted-note">Informe o caminho completo do arquivo neste computador.</small>
           </label>
           <div className="full-width secure-mode-row">
-            <div><strong>Modo Secure Boot</strong><p className="muted-note">Usa o estado detectado como referência. Esta opção altera apenas as orientações da prévia.</p></div>
-            <label className="checkbox secure-toggle"><input type="checkbox" checked={secureBootEnabled} onChange={(event) => { setSecureBootEnabled(event.target.checked); setGenerated(null) }} /> Secure Boot habilitado</label>
+            <div><strong>Considerar o Secure Boot</strong><p className="muted-note">Use o estado detectado ou ajuste esta opção para consultar as orientações correspondentes. Isso não muda o firmware.</p></div>
+            <label className="checkbox secure-toggle"><input type="checkbox" checked={secureBootEnabled} onChange={(event) => { setSecureBootEnabled(event.target.checked); setGenerated(null) }} /> Está ativado</label>
           </div>
           <div className="form-actions">
-            <button className="btn btn-primary" onClick={() => void generate()}>Gerar prévia do GRUB</button>
+            <button className="btn btn-primary" onClick={() => void generate()}>Gerar prévia do menu</button>
           </div>
         </div>
       </section>
 
       {generated && (
         <section className="card generated-config">
-          <div className="card-header"><h2>Configuração gerada</h2><button className="btn btn-ghost small" onClick={() => void copyConfig()}>{copied ? 'Copiado' : 'Copiar configuração'}</button></div>
+          <div className="card-header"><div><h2>Prévia da configuração</h2><p className="muted-note">Revise o conteúdo antes de usar em qualquer ambiente.</p></div><button className="btn btn-ghost small" onClick={() => void copyConfig()}>{copied ? 'Copiado' : 'Copiar texto'}</button></div>
           <div className={`boot-guidance ${generated.mode === 'secure-boot' ? 'boot-guidance-warn' : ''}`}>
-            <strong>{generated.mode === 'secure-boot' ? 'Compatibilidade com Secure Boot' : 'Modo GRUB padrão'}</strong>
+            <strong>{generated.mode === 'secure-boot' ? 'Atenção à compatibilidade' : 'Sobre esta configuração'}</strong>
             <p>{generated.secureBootNote}</p>
           </div>
-          <textarea className="grub-output" value={generated.config} readOnly rows={10} aria-label="Generated GRUB configuration" />
+          <textarea className="grub-output" value={generated.config} readOnly rows={10} aria-label="Prévia da configuração GRUB" />
         </section>
       )}
 
       <section className="card boot-boundary">
-        <h2>Limites de segurança</h2>
+        <h2>O que o Boot Guardian faz nesta versão</h2>
         <ul>
-          <li>O BootGuardian não desativa o Secure Boot nem altera as configurações do firmware.</li>
-          <li>Com Secure Boot habilitado, são necessários shim e GRUB assinados; binários EFI sem assinatura não são considerados compatíveis.</li>
-          <li>A inicialização de ISO por loopback pode falhar com o bloqueio do Secure Boot, dependendo dos módulos assinados e do kernel da distribuição.</li>
-          <li>Esta página apenas inspeciona o estado atual e gera texto. Não grava em partições EFI, NVRAM, discos ou unidades USB.</li>
+          <li>Identifica o modo de firmware, o estado do Secure Boot e alguns carregadores de inicialização conhecidos.</li>
+          <li>Mostra os nomes das entradas UEFI que o sistema consegue consultar.</li>
+          <li>Prepara uma configuração GRUB para ISO, para você revisar antes de qualquer uso.</li>
+          <li>Ainda não instala ou remove carregadores, não altera a ordem de boot e não grava em partições EFI, NVRAM, discos ou unidades USB.</li>
         </ul>
+        <p className="muted-note">O gerenciamento direto de carregadores será adicionado com etapas de backup, validação e confirmação, para reduzir o risco de impedir a inicialização do computador.</p>
       </section>
 
-      {status?.efiEntries.length ? (
-        <section className="card">
-          <h2>Entradas de firmware detectadas</h2>
-          <ul className="efi-entry-list">{status.efiEntries.map((entry) => <li key={entry}>{entry}</li>)}</ul>
-        </section>
-      ) : null}
-      {status && <p className="muted-note boot-checked">Inspeção somente leitura · verificado em {new Date(status.checkedAt).toLocaleString()}</p>}
+      {status && <p className="muted-note boot-checked">Última verificação: {new Date(status.checkedAt).toLocaleString('pt-BR')} · nenhuma alteração foi feita no sistema.</p>}
     </div>
   )
 }
