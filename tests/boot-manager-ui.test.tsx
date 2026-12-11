@@ -7,9 +7,9 @@ describe('BootManagerView', () => {
   it('renders the read-only boot inspector and GRUB preview workflow', () => {
     const html = renderToStaticMarkup(React.createElement(BootManagerView))
     expect(html).toContain('Boot Manager')
-    expect(html).toContain('GRUB ISO menu builder')
-    expect(html).toContain('Secure Boot enabled')
-    expect(html).toContain('Preview only')
-    expect(html).toContain('does not write')
+    expect(html).toContain('Gerador de menu GRUB para ISO')
+    expect(html).toContain('Secure Boot habilitado')
+    expect(html).toContain('Somente prévia')
+    expect(html).toContain('Não grava em partições EFI')
   })
 })

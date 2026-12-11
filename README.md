@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/LockMaxer/Boot-Guardian/actions/workflows/ci.yml/badge.svg)](https://github.com/LockMaxer/Boot-Guardian/actions/workflows/ci.yml)
 
-BootGuardian is a desktop application for investigating boot and startup problems. It combines system diagnostics, read-only removable-drive discovery, AI-assisted repair plans, and explicit user approval for every repair command.
+BootGuardian is a desktop application for managing and investigating boot and startup problems. It combines a dedicated Boot Manager, UEFI/Secure Boot inspection, GRUB configuration previews, system diagnostics, removable-drive discovery, AI-assisted repair plans, and explicit user approval for every repair command.
 
 **Application scope:** Linux, macOS, and Windows  
 **Current version:** 0.1.0 — early development (not a stable release)  
@@ -115,6 +115,12 @@ The drive inventory is intended for identification and inspection. It reports de
 - Read-only status where the operating system exposes it.
 
 The collector uses platform-specific system information sources on Linux, Windows, and macOS. It does not attempt to repair a drive or change its partition layout. A device that is not mounted remains unmounted; BootGuardian does not mount it automatically.
+
+## Interface and navigation
+
+The desktop interface groups the product into five primary destinations: Overview, Boot Manager, Diagnostics, Tools, and Settings. Related secondary pages are presented inside their parent area: repair plans live under Diagnostics; USB drives, portable mode, and the audit log live under Tools; provider connections live under Settings. The sidebar can be collapsed, and secondary screens are loaded on demand so the initial renderer does not eagerly load every tool.
+
+The interface is designed around a single boot-management workspace, a concise system overview, clear status indicators, and contextual actions. This reduces the number of top-level navigation choices without removing existing capabilities.
 
 ## Boot Manager
 
