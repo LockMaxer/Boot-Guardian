@@ -1,6 +1,6 @@
 import { access, readFile } from 'node:fs/promises'
-import { runCapture } from '../exec'
 import type { BootSecurityStatus, SecureBootState, FirmwareMode } from '../../shared/boot'
+import { runCapture } from '../exec'
 
 async function exists(file: string): Promise<boolean> {
   try { await access(file); return true } catch { return false }
@@ -11,7 +11,6 @@ async function linuxSecureBoot(): Promise<SecureBootState> {
   const output = `${mokutil.stdout}\n${mokutil.stderr}`.toLowerCase()
   if (/secureboot enabled/.test(output)) return 'enabled'
   if (/secureboot disabled/.test(output)) return 'disabled'
-  // Fallback: efivarfs stores four attribute bytes followed by the value byte.
   try {
     const names = await (await import('node:fs/promises')).readdir('/sys/firmware/efi/efivars')
     const variable = names.find((name) => name.startsWith('SecureBoot-'))
@@ -50,9 +49,6 @@ export async function inspectBootSecurity(): Promise<BootSecurityStatus> {
   let firmwareMode: FirmwareMode = 'unknown'
   let secureBoot: SecureBootState = 'unsupported'
   let bootloader = 'Não identificado'
-  let grubAvailable = false
-  let grubVersion: string | undefined
-  let shimAvailable = false
   let efiEntries: string[] = []
   let bootOrder: string[] = []
   let currentBootEntry: string | null = null
@@ -61,15 +57,6 @@ export async function inspectBootSecurity(): Promise<BootSecurityStatus> {
     const efi = await exists('/sys/firmware/efi')
     firmwareMode = efi ? 'uefi' : 'legacy-bios'
     secureBoot = efi ? await linuxSecureBoot() : 'unsupported'
-    const grub = await runCapture('grub-install', ['--version'], { timeoutMs: 5000 })
-    grubAvailable = grub.exitCode === 0 && Boolean(grub.stdout.trim())
-    grubVersion = grubAvailable ? grub.stdout.trim().slice(0, 160) : undefined
-    shimAvailable = (await Promise.all([
-      '/usr/lib/shim/shimx64.efi.signed',
-      '/usr/lib/shim/shimx64.efi',
-      '/boot/efi/EFI/ubuntu/shimx64.efi',
-      '/boot/efi/EFI/Boot/shimx64.efi'
-    ].map(exists))).some(Boolean)
     const entries = await runCapture('efibootmgr', ['-v'], { timeoutMs: 5000 })
     if (entries.exitCode === 0) {
       const parsed = parseEfiBootState(entries.stdout)
@@ -77,13 +64,12 @@ export async function inspectBootSecurity(): Promise<BootSecurityStatus> {
       bootOrder = parsed.bootOrder
       currentBootEntry = parsed.currentBootEntry
     }
-    bootloader = grubAvailable ? 'GRUB' : 'Não identificado'
-    if (secureBoot === 'enabled' && !shimAvailable) warnings.push('O Secure Boot está ativado, mas nenhum arquivo shim conhecido foi encontrado nos locais consultados. Isso não confirma que não exista outro carregador assinado.')
-    if (secureBoot === 'unknown') warnings.push('Não foi possível consultar o estado do Secure Boot. Confira as informações do firmware antes de alterar arquivos de inicialização.')
-    if (firmwareMode === 'legacy-bios') warnings.push('Esta sessão não foi iniciada em modo UEFI. Por isso, o estado do Secure Boot não está disponível nesta consulta.')
-    if (efi && entries.exitCode !== 0) warnings.push('Não foi possível ler a lista de inicialização UEFI. Verifique se efibootmgr está instalado e se o firmware permite a consulta.')
+    bootloader = efi ? 'Gerenciador UEFI do firmware' : 'Inicialização BIOS legado'
+    if (secureBoot === 'unknown') warnings.push('Não foi possível consultar o estado do Secure Boot. O aplicativo não altera essa configuração.')
+    if (!efi) warnings.push('Esta sessão não foi iniciada em modo UEFI; o executável UEFI do Boot Guardian exige firmware UEFI.')
+    if (efi && entries.exitCode !== 0) warnings.push('Não foi possível consultar as entradas do firmware. A consulta é somente leitura e pode exigir efibootmgr instalado.')
   } else if (platform === 'win32') {
-    const result = await runCapture('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', "try { if (Confirm-SecureBootUEFI) { 'enabled' } else { 'disabled' } } catch { 'unsupported' }"] , { timeoutMs: 8000 })
+    const result = await runCapture('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', "try { if (Confirm-SecureBootUEFI) { 'enabled' } else { 'disabled' } } catch { 'unsupported' }"], { timeoutMs: 8000 })
     const state = result.stdout.trim().toLowerCase()
     secureBoot = state === 'enabled' || state === 'disabled' ? state : 'unsupported'
     const info = await runCapture('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', "(Get-ComputerInfo -Property BiosFirmwareType).BiosFirmwareType"], { timeoutMs: 8000 })
@@ -91,13 +77,13 @@ export async function inspectBootSecurity(): Promise<BootSecurityStatus> {
     firmwareMode = firmware.includes('uefi') ? 'uefi' : firmware.includes('bios') ? 'legacy-bios' : 'unknown'
     const bcd = await runCapture('bcdedit.exe', ['/enum', 'firmware'], { timeoutMs: 8000 })
     efiEntries = bcd.stdout.split(/\r?\n/).filter((line) => /^description\s+/i.test(line)).map((line) => line.replace(/^description\s+/i, '').trim()).slice(0, 30)
-    bootloader = 'Windows Boot Manager'
-    warnings.push('Esta consulta identifica informações do Windows e do firmware. A instalação do GRUB e as alterações nas entradas EFI ainda não estão disponíveis.')
+    bootloader = 'Gerenciador de Inicialização do Windows'
+    warnings.push('A consulta do firmware no Windows é somente leitura. A instalação do executável UEFI do Boot Guardian ainda não é oferecida pelo aplicativo.')
   } else {
     firmwareMode = 'unknown'
     secureBoot = 'unsupported'
     bootloader = 'Segurança de Inicialização da Apple'
-    warnings.push('As opções de segurança de inicialização do Mac são gerenciadas pelos utilitários da Apple e não são alteradas pelo Boot Guardian.')
+    warnings.push('O firmware Apple usa um fluxo de inicialização próprio; o executável UEFI x64 do Boot Guardian não se aplica a este ambiente.')
   }
 
   return {
@@ -108,9 +94,6 @@ export async function inspectBootSecurity(): Promise<BootSecurityStatus> {
     firmwareMode,
     secureBoot,
     bootloader,
-    grubAvailable,
-    ...(grubVersion ? { grubVersion } : {}),
-    shimAvailable,
     efiEntries,
     bootOrder,
     currentBootEntry,
