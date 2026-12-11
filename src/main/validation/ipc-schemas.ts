@@ -136,13 +136,3 @@ export const auditLimitSchema = z
 
 export type ProviderValidationInputParsed = z.infer<typeof providerValidationInputSchema>
 export type ProviderConfigInputParsed = z.infer<typeof providerConfigInputSchema>
-
-
-export const grubConfigSchema = z.object({
-  input: z.object({
-    distro: z.enum(['mint', 'zorin', 'ubuntu', 'debian', 'custom']),
-    isoPath: z.string().min(1).max(240),
-    title: z.string().max(100).optional()
-  }).strict(),
-  secureBootEnabled: z.boolean()
-}).strict()

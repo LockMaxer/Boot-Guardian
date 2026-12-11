@@ -1,5 +1,5 @@
 import { ipcRenderer, contextBridge } from 'electron'
-import type { BootSecurityStatus, GrubConfigResult, GrubIsoInput } from '../shared/boot'
+import type { BootSecurityStatus } from '../shared/boot'
 import type {
   DiagnosticBundle,
   ProviderConfigInput,
@@ -31,7 +31,6 @@ import type {
 const CHANNELS = {
   platform: 'bg:platform',
   inspectBoot: 'bg:inspect-boot',
-  buildGrubConfig: 'bg:build-grub-config',
   portableStatus: 'bg:portable-status',
   collectDiagnostics: 'bg:collect-diagnostics',
   listSuggestions: 'bg:list-suggestions',
@@ -56,8 +55,6 @@ function invoke<T>(channel: string, ...args: unknown[]): Promise<T> {
 const api = {
   getPlatform: (): Promise<PlatformId> => invoke<PlatformId>(CHANNELS.platform),
   inspectBoot: (): Promise<BootSecurityStatus> => invoke<BootSecurityStatus>(CHANNELS.inspectBoot),
-  buildGrubConfig: (input: GrubIsoInput, secureBootEnabled: boolean): Promise<GrubConfigResult> =>
-    invoke<GrubConfigResult>(CHANNELS.buildGrubConfig, { input, secureBootEnabled }),
   getPortableStatus: (): Promise<PortableStatus> => invoke<PortableStatus>(CHANNELS.portableStatus),
   getDataDir: (): Promise<string> => invoke<string>(CHANNELS.dataDir),
 

@@ -21,11 +21,11 @@ type DiagnosticSection = 'collect' | 'repair'
 type Phase = 'idle' | 'collecting' | 'collected' | 'analyzing' | 'analyzed' | 'running' | 'done'
 
 const NAV: { id: Tab; label: string; icon: string; description: string }[] = [
-  { id: 'overview', label: 'Visão geral', icon: 'grid', description: 'Estado do sistema e atalhos' },
-  { id: 'boot', label: 'Boot Manager', icon: 'boot', description: 'Inicialização, UEFI e GRUB' },
-  { id: 'diagnostics', label: 'Diagnóstico', icon: 'pulse', description: 'Análise e plano de reparo' },
-  { id: 'tools', label: 'Ferramentas', icon: 'tools', description: 'Discos, modo portátil e histórico' },
-  { id: 'settings', label: 'Configurações', icon: 'settings', description: 'Provedores e conexões de IA' },
+  { id: 'overview', label: 'Visão geral', icon: 'grid', description: 'Resumo do sistema e acesso rápido' },
+  { id: 'boot', label: 'Boot Manager', icon: 'boot', description: 'Carregadores, UEFI e opções de boot' },
+  { id: 'diagnostics', label: 'Diagnóstico', icon: 'pulse', description: 'Identificação de problemas e correções' },
+  { id: 'tools', label: 'Ferramentas', icon: 'tools', description: 'Unidades USB, modo portátil e histórico' },
+  { id: 'settings', label: 'Configurações', icon: 'settings', description: 'Conexões usadas nas análises' },
 ]
 
 function Glyph({ name }: { name: string }) {
@@ -43,7 +43,7 @@ function Glyph({ name }: { name: string }) {
 }
 
 function PageLoader() {
-  return <div className="page-loader"><span className="loader-ring" />Carregando área…</div>
+  return <div className="page-loader"><span className="loader-ring" />Preparando esta tela…</div>
 }
 
 function SectionTabs<T extends string>({ value, items, onChange }: { value: T; items: { id: T; label: string; hint?: string }[]; onChange: (id: T) => void }) {
@@ -144,7 +144,7 @@ export default function App() {
       <aside className="sidebar">
         <div className="brand-row">
           <div className="brand-mark">{APP_LOGO ? <img className="logo-image" src={APP_LOGO} alt="" /> : <span>BG</span>}</div>
-          {!collapsed && <div className="brand-copy"><strong>BootGuardian</strong><span>BOOT CONTROL CENTER</span></div>}
+          {!collapsed && <div className="brand-copy"><strong>BootGuardian</strong><span>CENTRAL DE INICIALIZAÇÃO</span></div>}
           <button className="sidebar-toggle" onClick={() => setCollapsed((v) => !v)} aria-label={collapsed ? 'Expandir menu' : 'Recolher menu'} title={collapsed ? 'Expandir menu' : 'Recolher menu'}><Glyph name="menu" /></button>
         </div>
 
@@ -174,13 +174,13 @@ export default function App() {
           <Suspense fallback={<PageLoader />}>
             {tab === 'overview' && <div className="page overview-page">
               <section className="overview-hero">
-                <div className="hero-content"><span className="hero-kicker">CENTRAL DE CONTROLE</span><h1>Seu sistema.<br /><em>Sua inicialização.</em></h1><p>Entenda o estado do boot, gerencie suas opções de inicialização e mantenha o sistema sob controle.</p><div className="hero-actions"><button className="btn btn-primary" onClick={() => setTab('boot')}>Abrir Boot Manager <Glyph name="chevron" /></button><button className="btn btn-quiet" onClick={() => setTab('diagnostics')}>Executar diagnóstico</button></div></div>
+                <div className="hero-content"><span className="hero-kicker">CENTRAL DE CONTROLE</span><h1>Seu sistema.<br /><em>Sua inicialização.</em></h1><p>Veja como o computador inicia, organize suas opções de boot e encontre ferramentas para resolver problemas de inicialização.</p><div className="hero-actions"><button className="btn btn-primary" onClick={() => setTab('boot')}>Abrir Boot Manager <Glyph name="chevron" /></button><button className="btn btn-quiet" onClick={() => setTab('diagnostics')}>Executar diagnóstico</button></div></div>
                 <div className="hero-orbit" aria-hidden="true"><div className="orbit-ring orbit-one" /><div className="orbit-ring orbit-two" /><div className="orbit-core"><Glyph name="boot" /></div><span className="orbit-node node-a" /><span className="orbit-node node-b" /><span className="orbit-node node-c" /></div>
               </section>
 
               <div className="section-title-row"><div><span className="eyebrow">RESUMO DO AMBIENTE</span><h2>Visão do sistema</h2></div><span className="live-label"><i /> Atualizado nesta sessão</span></div>
               <div className="overview-grid">
-                <button className="overview-card overview-card-boot" onClick={() => setTab('boot')}><div className="overview-card-top"><span className="overview-icon"><Glyph name="boot" /></span><span className="card-arrow"><Glyph name="chevron" /></span></div><span className="overview-value">Boot Manager</span><span className="overview-label">UEFI · Secure Boot · GRUB</span><span className="overview-foot">Inspecionar inicialização</span></button>
+                <button className="overview-card overview-card-boot" onClick={() => setTab('boot')}><div className="overview-card-top"><span className="overview-icon"><Glyph name="boot" /></span><span className="card-arrow"><Glyph name="chevron" /></span></div><span className="overview-value">Boot Manager</span><span className="overview-label">UEFI · Secure Boot · Multiboot</span><span className="overview-foot">Inspecionar inicialização</span></button>
                 <button className="overview-card" onClick={() => setTab('diagnostics')}><div className="overview-card-top"><span className="overview-icon"><Glyph name="pulse" /></span><span className="card-arrow"><Glyph name="chevron" /></span></div><span className="overview-value">{bundle ? `${bundle.sections.length} seções` : 'Diagnóstico'}</span><span className="overview-label">{bundle ? 'Última coleta disponível' : 'Análise do sistema'}</span><span className="overview-foot">{bundle ? 'Abrir resultado' : 'Verificar integridade'}</span></button>
                 <button className="overview-card" onClick={() => { setTab('tools'); setToolSection('drives') }}><div className="overview-card-top"><span className="overview-icon"><Glyph name="tools" /></span><span className="card-arrow"><Glyph name="chevron" /></span></div><span className="overview-value">Ferramentas</span><span className="overview-label">USB · Portabilidade · Histórico</span><span className="overview-foot">Abrir utilitários</span></button>
                 <button className="overview-card" onClick={() => setTab('settings')}><div className="overview-card-top"><span className="overview-icon"><Glyph name="settings" /></span><span className="card-arrow"><Glyph name="chevron" /></span></div><span className="overview-value">{providers.length} conexões</span><span className="overview-label">{providers.filter((p) => p.state === 'connected').length} validadas</span><span className="overview-foot">Configurar provedores de IA</span></button>

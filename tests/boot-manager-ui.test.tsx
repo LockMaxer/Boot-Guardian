@@ -4,12 +4,14 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { BootManagerView } from '../src/renderer/components/BootManagerView'
 
 describe('BootManagerView', () => {
-  it('renders the read-only boot inspector and GRUB preview workflow', () => {
+  it('presents the native UEFI direction without GRUB controls', () => {
     const html = renderToStaticMarkup(React.createElement(BootManagerView))
-    expect(html).toContain('Boot Manager')
-    expect(html).toContain('Gerador de menu GRUB para ISO')
-    expect(html).toContain('Secure Boot habilitado')
-    expect(html).toContain('Somente prévia')
-    expect(html).toContain('Não grava em partições EFI')
+    expect(html).toContain('Boot Guardian UEFI')
+    expect(html).toContain('BOOTX64.EFI')
+    expect(html).toContain('independente do GRUB')
+    expect(html).toContain('Secure Boot')
+    expect(html).toContain('Alterações no firmware')
+    expect(html).not.toContain('Preparar inicialização por ISO')
+    expect(html).not.toContain('Gerar prévia do menu')
   })
 })
