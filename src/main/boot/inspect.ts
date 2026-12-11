@@ -32,7 +32,7 @@ export function parseEfiBootState(output: string): {
   const efiEntries = lines
     .map((line) => line.match(/^Boot([0-9A-Fa-f]{4})\*?\s+(.+)$/))
     .filter((match): match is RegExpMatchArray => Boolean(match))
-    .map((match) => `${match[1].toUpperCase()} — ${match[2].trim()}`)
+    .map((match) => `${(match[1] ?? '').toUpperCase()} — ${(match[2] ?? '').trim()}`)
     .slice(0, 30)
   const orderLine = lines.find((line) => /^BootOrder:/i.test(line))
   const bootOrder = orderLine
