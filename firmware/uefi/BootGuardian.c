@@ -4,7 +4,6 @@
 #define MAX_OPTIONS 48
 #define MAX_VARIABLE_BYTES 65536
 #define MAX_TITLE_CHARS 96
-#define LOAD_OPTION_ACTIVE 1U
 #define END_TYPE 0x7f
 #define END_ENTIRE 0xff
 
@@ -28,9 +27,6 @@ typedef struct {
     BOOLEAN active;
 } BOOT_OPTION;
 
-static EFI_SYSTEM_TABLE *gST;
-static EFI_BOOT_SERVICES *gBS;
-static EFI_RUNTIME_SERVICES *gRT;
 static EFI_HANDLE gImage;
 
 static EFI_STATUS ReadVariable(CHAR16 *name, VOID **buffer, UINTN *buffer_size) {
@@ -61,7 +57,7 @@ static BOOLEAN ValidDevicePath(VOID *path, UINTN size) {
     if (path == NULL || size < 4) return FALSE;
     while (offset + 4 <= size) {
         EFI_DEVICE_PATH_PROTOCOL *node = (EFI_DEVICE_PATH_PROTOCOL *)((UINT8 *)path + offset);
-        UINTN length = node->Length;
+        UINTN length = (UINTN)node->Length[0] | ((UINTN)node->Length[1] << 8);
         if (length < 4 || length > size - offset) return FALSE;
         if (node->Type == END_TYPE && node->SubType == END_ENTIRE)
             return length == 4 && offset + length == size;
@@ -327,9 +323,6 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image_handle, EFI_SYSTEM_TABLE *system_tab
     EFI_STATUS status;
     InitializeLib(image_handle, system_table);
     gImage = image_handle;
-    gST = system_table;
-    gBS = system_table->BootServices;
-    gRT = system_table->RuntimeServices;
     do { status = RunMenu(); } while (status == EFI_NOT_READY);
     return status;
 }
