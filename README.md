@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/LockMaxer/Boot-Guardian/actions/workflows/ci.yml/badge.svg)](https://github.com/LockMaxer/Boot-Guardian/actions/workflows/ci.yml)
 
-BootGuardian is a desktop application for managing and investigating boot and startup problems. It combines a dedicated Boot Manager, UEFI/Secure Boot inspection, GRUB configuration previews, system diagnostics, removable-drive discovery, AI-assisted repair plans, and explicit user approval for every repair command.
+Boot Guardian is a desktop control center with its own native UEFI boot-manager application. The firmware component is a standalone EFI executable and does not depend on GRUB. The desktop app also provides system diagnostics, external-drive inventory, AI-assisted repair planning, and approval-gated actions.
 
 **Application scope:** Linux, macOS, and Windows  
 **Current version:** 0.1.0 — early development (not a stable release)  
@@ -17,7 +17,7 @@ BootGuardian is a desktop application for managing and investigating boot and st
 
 - **System diagnostics:** collects selected boot, startup, service, event-log, and operating-system information. Raw collector output is not shown in the UI; it is redacted before provider analysis. Collection is read-only and starts only after a usable provider connection has been validated.
 - **USB and external-drive inventory:** identifies removable devices, partitions, filesystems, capacity, mount state, and boot-related indicators. The inventory collector does not format, partition, mount, unmount, or write to drives.
-- **Boot Manager:** inspects UEFI/legacy mode, Secure Boot state, GRUB/shim availability, firmware boot entries, the current UEFI entry, and the configured boot order. Its GRUB ISO builder creates a reviewable configuration preview for common Linux ISO layouts, with separate Secure Boot guidance.
+- **Boot Manager:** includes a native UEFI application prototype, read-only firmware inspection, Secure Boot state, current boot entry, and configured boot order. The native image reads existing Boot#### options and chainloads the selected EFI application.
 - **AI provider configuration:** supports cloud providers, local model servers, and custom OpenAI-compatible endpoints. A provider is not considered connected until its credentials and selected model have been validated.
 - **Repair plans:** presents findings, possible causes, commands, risk levels, and rollback notes for review.
 - **Approval and audit:** commands require explicit approval; critical-risk actions require an additional confirmation. Actions are recorded in the audit log.
@@ -31,7 +31,7 @@ Nothing in the repair workflow is approved automatically.
 |---|---|---|
 | Boot and startup diagnostics | Collects selected operating-system, boot, service, startup, and event information. | Collection is read-only; analysis is user-initiated and requires a validated provider. |
 | USB and external drives | Lists removable devices, partitions, filesystems, capacities, and mount state. | Inventory does not mount, unmount, format, partition, or write to a device. |
-| Boot Manager | Read-only UEFI/Secure Boot inspection, GRUB and shim detection, firmware entry names, current boot entry, configured UEFI boot order, and a GRUB ISO config preview for Mint, Zorin, Ubuntu, Debian, and custom Casper layouts. | Does not install bootloaders, alter Secure Boot, write EFI/NVRAM, or modify disks. Secure Boot ISO loopback compatibility depends on signed components and distribution lockdown policy. |
+| Boot Manager | Native UEFI x86_64 image that reads BootOrder, BootCurrent, and existing Boot#### options, plus read-only desktop inspection. | Prototype only: no installation, NVRAM writes, disk writes, BootOrder changes, or Secure Boot bypass. Unsigned build is not accepted by Secure Boot policies unless signed by a trusted key. |
 | AI providers | Supports built-in provider presets and custom OpenAI-compatible endpoints, with explicit connection validation. | A preset is not an authenticated connection; the user's endpoint, model, and credentials must validate. |
 | Repair planning | Displays findings, suggested commands, risk levels, and rollback notes. | A proposal is not executed automatically. Every command requires approval; critical-risk commands require additional confirmation. |
 | Security and privacy | Uses validated IPC inputs, a restricted preload bridge, credential isolation, diagnostic redaction, and an audit log. | Destructive disk/partition operations and selected boot-configuration changes are blocked by application rules. |
@@ -65,7 +65,7 @@ npm run typecheck
 npm run build
 ~~~
 
-The test suite includes GRUB ISO config validation and Secure Boot safety-note checks alongside the existing diagnostics, drive, provider, and IPC coverage. Drive-discovery tests use fixtures; they do not require a physical USB drive and do not modify real storage devices.
+The verification workflow also builds the native UEFI image independently from the Electron desktop app. Drive-discovery tests use fixtures; they do not require a physical USB drive and do not modify real storage devices.
 
 ## AI providers
 
@@ -122,11 +122,22 @@ The desktop interface groups the product into five primary destinations: Overvie
 
 The interface is designed around a single boot-management workspace, a concise system overview, clear status indicators, and contextual actions. This reduces the number of top-level navigation choices without removing existing capabilities.
 
-## Boot Manager
+## Native UEFI Boot Manager
 
-The Boot Manager page performs read-only inspection of firmware mode, Secure Boot state, GRUB/shim availability, visible UEFI firmware entry names, the entry used for the current session, and the order configured in UEFI NVRAM. On Linux it uses `mokutil`, GRUB version reporting, EFI variables as a fallback, and `efibootmgr -v`; on Windows it uses read-only PowerShell and BCD queries. macOS reports Apple Startup Security as outside the GRUB workflow.
+The native firmware component is built separately from Electron as `firmware/uefi/build/BOOTX64.EFI`. It reads standard UEFI variables `BootOrder`, `BootCurrent`, `Boot####`, and `SecureBoot` through Runtime Services. The menu resolves the existing firmware load options, validates the device-path bounds, and lets the user choose an existing EFI image. It hands off through UEFI `LoadImage()` and `StartImage()`, returning to the menu if the child image exits.
 
-The GRUB ISO builder generates a configuration preview for Linux Mint, Zorin OS, Ubuntu, Debian Installer, and a custom Casper-style ISO. It validates ISO paths and does not execute the generated text. The Secure Boot switch changes the guidance shown with the preview; it does not disable Secure Boot, sign files, install shim/GRUB, update NVRAM, or write to a USB drive. A signed shim and signed GRUB are required for a Secure Boot chain, and ISO loopback may be blocked by GRUB lockdown or distribution-specific kernel verification. Always validate a generated menu on disposable media before relying on it.
+Build on Ubuntu/Debian with GNU-EFI:
+
+~~~bash
+sudo apt-get install build-essential binutils gnu-efi
+make -C firmware/uefi verify
+~~~
+
+GitHub Actions builds the UEFI image in a separate job and uploads `bootguardian-uefi-x64` as a workflow artifact. The artifact is a development executable, not a firmware installer.
+
+Secure Boot is not bypassed or disabled. When Secure Boot is active, the firmware enforces its signature policy. The CI artifact is currently unsigned and must not be described as Secure-Boot-ready.
+
+The current prototype does not install files into an EFI System Partition, register or alter NVRAM entries, reorder BootOrder, write to disks, or create direct ISO boot entries. Those capabilities remain separate work and require backups, reviewed operations, and recovery paths.
 
 ## Portable mode
 
