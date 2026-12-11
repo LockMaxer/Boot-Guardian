@@ -65,5 +65,3 @@ jobs:
           name: bootguardian-uefi-x64
           path: firmware/uefi/build/*.efi
           if-no-files-found: error
-
-[executed on device: LinuxMint (07d26072-608d-4638-ab1d-0e014f155998)]

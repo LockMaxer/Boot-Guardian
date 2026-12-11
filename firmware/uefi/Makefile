@@ -42,5 +42,3 @@ verify: $(EFI_IMAGE) $(EFI_FALLBACK)
 
 clean:
 	rm -rf $(BUILD_DIR)
-
-[executed on device: LinuxMint (07d26072-608d-4638-ab1d-0e014f155998)]
